@@ -111,7 +111,14 @@ public class ContaService {
                 .subtract(impactoEfetivadoAposFimDoMes)
                 .add(impactoPendenteAteFimDoMes);
 
-        return new SaldoMensalResponseDTO(saldoInicialMes, saldoAtual, saldoPrevistoFimMes);
+        // O realizado exclui movimentos posteriores ao período e nunca inclui pendências.
+        LocalDate limiteRealizado = fimMes.isBefore(hoje) ? aposFimMes : hoje.plusDays(1);
+        BigDecimal impactoPosterior = limiteRealizado.equals(aposFimMes)
+                ? impactoEfetivadoAposFimDoMes
+                : calcularImpactoEfetivadoAPartirDe(limiteRealizado, contaId);
+        BigDecimal saldoRealizadoPeriodo = saldoAtual.subtract(impactoPosterior);
+
+        return new SaldoMensalResponseDTO(saldoInicialMes, saldoAtual, saldoRealizadoPeriodo, saldoPrevistoFimMes);
     }
 
     private BigDecimal calcularImpactoEfetivadoAPartirDe(LocalDate dataCorte, Long contaId) {

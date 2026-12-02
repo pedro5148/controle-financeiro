@@ -1,7 +1,9 @@
 package meufinanceiro_api.financeiro.service.strategy;
 
+import meufinanceiro_api.financeiro.domain.Conta;
 import meufinanceiro_api.financeiro.domain.Lancamento;
 import meufinanceiro_api.financeiro.dto.LancamentoRequestDTO;
+import meufinanceiro_api.financeiro.dto.LancamentoResponseDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoUpdateDTO;
 import meufinanceiro_api.financeiro.enums.StatusLancamento;
 import meufinanceiro_api.financeiro.enums.TipoLancamento;
@@ -14,11 +16,13 @@ import meufinanceiro_api.financeiro.repository.ContaRepository;
 import meufinanceiro_api.financeiro.repository.LancamentoRepository;
 import meufinanceiro_api.financeiro.repository.SubcategoriaRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
@@ -88,7 +92,7 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
         if (lancamentoBase.getTipoRecorrencia() == TipoRecorrencia.PARCELADO) {
             int parcelas = dto.quantidadeParcelas();
             BigDecimal quantidadeBD = BigDecimal.valueOf(parcelas);
-            BigDecimal valorInformado = dto.valor();
+            BigDecimal valorInformado = lancamentoBase.getValor();
 
             BigDecimal valorParcelaBase;
             BigDecimal restoCentavos = BigDecimal.ZERO;
@@ -163,44 +167,107 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
     }
 
     @Override
+    @Transactional
+    public LancamentoResponseDTO atualizar(Lancamento lancamentoExistente, LancamentoUpdateDTO dto, boolean atualizarPendentesDoGrupo) {
+        StatusLancamento statusAnterior = lancamentoExistente.getStatus();
+        TipoLancamento tipoAnterior = lancamentoExistente.getTipo();
+        BigDecimal valorAnterior = lancamentoExistente.getValor();
+        Conta contaAnterior = lancamentoExistente.getConta();
+        Conta contaDestinoAnterior = lancamentoExistente.getContaDestino();
+
+        // Mescla e valida todos os novos dados (incluindo recálculo de ajuste) antes de alterar saldos
+        mapper.atualizarEntidade(dto, lancamentoExistente);
+        preencherEntidadesComunsAtualizacao(lancamentoExistente, dto);
+        preencherEntidadesEspecificasAtualizacao(lancamentoExistente, dto);
+
+        Lancamento salvo = repository.save(lancamentoExistente);
+        repository.flush();
+
+        boolean mesmaDespesaEfetivadaMesmaConta = statusAnterior == StatusLancamento.EFETIVADO
+                && salvo.getStatus() == StatusLancamento.EFETIVADO
+                && tipoAnterior == TipoLancamento.DESPESA
+                && salvo.getTipo() == TipoLancamento.DESPESA
+                && contaAnterior != null
+                && salvo.getConta() != null
+                && (contaAnterior == salvo.getConta()
+                || Objects.equals(contaAnterior.getId(), salvo.getConta().getId()));
+
+        if (mesmaDespesaEfetivadaMesmaConta) {
+            BigDecimal diferenca = salvo.getValor().subtract(valorAnterior);
+            int comparacao = diferenca.compareTo(BigDecimal.ZERO);
+            if (comparacao > 0) {
+                salvo.getConta().debitar(diferenca);
+            } else if (comparacao < 0) {
+                salvo.getConta().creditar(diferenca.abs());
+            }
+        } else {
+            reverterImpactoFinanceiro(statusAnterior, tipoAnterior, valorAnterior, contaAnterior, contaDestinoAnterior);
+            aplicarImpactoFinanceiro(salvo);
+        }
+
+        if (atualizarPendentesDoGrupo && salvo.getGrupoParcelamentoId() != null) {
+            atualizarDemaisParcelasPendentesDoGrupo(salvo, dto);
+        }
+
+        posProcessarAtualizacao(salvo, dto);
+
+        return mapper.toResponseDTO(salvo);
+    }
+
+    @Override
     protected void reverterImpactoFinanceiro(Lancamento lancamentoAntigo) {
+        reverterImpactoFinanceiro(
+                lancamentoAntigo.getStatus(),
+                lancamentoAntigo.getTipo(),
+                lancamentoAntigo.getValor(),
+                lancamentoAntigo.getConta(),
+                lancamentoAntigo.getContaDestino()
+        );
+    }
+
+    private void reverterImpactoFinanceiro(
+            StatusLancamento status,
+            TipoLancamento tipo,
+            BigDecimal valor,
+            Conta conta,
+            Conta contaDestino) {
         // Se o lançamento não estava efetivado no passado, ele nunca alterou o saldo.
-        if (lancamentoAntigo.getStatus() != StatusLancamento.EFETIVADO) {
+        if (status != StatusLancamento.EFETIVADO) {
             return;
         }
 
-        BigDecimal valorAntigo = lancamentoAntigo.getValor();
-
         // Operação INVERSA ao que foi feito na criação
-        switch (lancamentoAntigo.getTipo()) {
-            case DESPESA -> lancamentoAntigo.getConta().creditar(valorAntigo);
-            case RECEITA -> lancamentoAntigo.getConta().debitar(valorAntigo);
+        switch (tipo) {
+            case DESPESA -> conta.creditar(valor);
+            case RECEITA -> conta.debitar(valor);
             case TRANSFERENCIA -> {
-                lancamentoAntigo.getConta().creditar(valorAntigo); // Devolve para a origem
-                lancamentoAntigo.getContaDestino().debitar(valorAntigo); // Tira do destino
+                conta.creditar(valor); // Devolve para a origem
+                contaDestino.debitar(valor); // Tira do destino
+            }
+        }
+    }
+
+    private void aplicarImpactoFinanceiro(Lancamento lancamento) {
+        if (lancamento.getStatus() != StatusLancamento.EFETIVADO) {
+            return;
+        }
+
+        BigDecimal novoValor = lancamento.getValor();
+        switch (lancamento.getTipo()) {
+            case DESPESA -> lancamento.getConta().debitar(novoValor);
+            case RECEITA -> lancamento.getConta().creditar(novoValor);
+            case TRANSFERENCIA -> {
+                lancamento.getConta().debitar(novoValor); // Tira da origem
+                lancamento.getContaDestino().creditar(novoValor); // Coloca no destino
             }
         }
     }
 
     @Override
     protected Lancamento atualizarESalvarLancamento(Lancamento lancamento) {
-
         Lancamento salvo = repository.save(lancamento);
         repository.flush();
-
-        // Aplica a atualizacao financeira (identico à lógica de criação)
-        if (salvo.getStatus() == StatusLancamento.EFETIVADO) {
-            BigDecimal novoValor = salvo.getValor();
-
-            switch (salvo.getTipo()) {
-                case DESPESA -> salvo.getConta().debitar(novoValor);
-                case RECEITA -> salvo.getConta().creditar(novoValor);
-                case TRANSFERENCIA -> {
-                    salvo.getConta().debitar(novoValor); // Tira da origem
-                    salvo.getContaDestino().creditar(novoValor); // Coloca no destino
-                }
-            }
-        }
+        aplicarImpactoFinanceiro(salvo);
         return salvo;
     }
 

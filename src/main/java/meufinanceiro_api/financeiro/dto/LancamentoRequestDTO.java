@@ -4,8 +4,10 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import meufinanceiro_api.financeiro.enums.StatusLancamento;
+import meufinanceiro_api.financeiro.enums.TipoAjusteLancamento;
 import meufinanceiro_api.financeiro.enums.TipoLancamento;
 import meufinanceiro_api.financeiro.enums.TipoRecorrencia;
 import meufinanceiro_api.financeiro.enums.TipoValorParcelamento;
@@ -24,6 +26,13 @@ public record LancamentoRequestDTO(
         @Positive(message = "O valor deve ser maior que zero")
         @Digits(integer = 17, fraction = 2, message = "O valor deve ter no máximo 17 dígitos inteiros e 2 decimais")
         BigDecimal valor,
+        @Positive(message = "O valor original deve ser maior que zero")
+        @Digits(integer = 12, fraction = 2, message = "O valor original deve ter no máximo 12 dígitos inteiros e 2 decimais")
+        BigDecimal valorOriginal,
+        TipoAjusteLancamento tipoAjuste,
+        @PositiveOrZero(message = "O valor do ajuste não pode ser negativo")
+        @Digits(integer = 12, fraction = 2, message = "O valor do ajuste deve ter no máximo 12 dígitos inteiros e 2 decimais")
+        BigDecimal valorAjuste,
 
         // Sem @NotNull, pois compras a crédito não abatem saldo da conta de imediato
         Long contaId,

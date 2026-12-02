@@ -17,6 +17,7 @@ import meufinanceiro_api.financeiro.repository.CategoriaRepository;
 import meufinanceiro_api.financeiro.repository.ContaRepository;
 import meufinanceiro_api.financeiro.repository.LancamentoRepository;
 import meufinanceiro_api.financeiro.repository.SubcategoriaRepository;
+import meufinanceiro_api.financeiro.service.LancamentoAjusteCalculator;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -106,6 +107,9 @@ public abstract class AbstractLancamentoStrategy implements LancamentoStrategy{
                 pendente.setTipo(lancamentoAlvo.getTipo());
                 pendente.setDescricao(lancamentoAlvo.getDescricao());
                 pendente.setValor(lancamentoAlvo.getValor());
+                pendente.setValorOriginal(lancamentoAlvo.getValorOriginal());
+                pendente.setTipoAjuste(lancamentoAlvo.getTipoAjuste());
+                pendente.setValorAjuste(lancamentoAlvo.getValorAjuste());
                 pendente.setConta(lancamentoAlvo.getConta());
                 pendente.setContaDestino(lancamentoAlvo.getContaDestino());
                 pendente.setCategoria(lancamentoAlvo.getCategoria());
@@ -151,6 +155,16 @@ public abstract class AbstractLancamentoStrategy implements LancamentoStrategy{
             }
         }
 
+        LancamentoAjusteCalculator.aplicarAjuste(
+                lancamento,
+                dto.tipo(),
+                dto.cartaoCreditoId(),
+                dto.valor(),
+                dto.valorOriginal(),
+                dto.tipoAjuste(),
+                dto.valorAjuste()
+        );
+
         preencherEntidadesBase(
                 lancamento,
                 dto.tipo(),
@@ -165,6 +179,16 @@ public abstract class AbstractLancamentoStrategy implements LancamentoStrategy{
     }
 
     protected void preencherEntidadesComunsAtualizacao(Lancamento lancamento, LancamentoUpdateDTO dto) {
+        LancamentoAjusteCalculator.aplicarAjuste(
+                lancamento,
+                dto.tipo(),
+                dto.cartaoCreditoId(),
+                dto.valor(),
+                dto.valorOriginal(),
+                dto.tipoAjuste(),
+                dto.valorAjuste()
+        );
+
         preencherEntidadesBase(
                 lancamento,
                 dto.tipo(),
@@ -267,6 +291,9 @@ public abstract class AbstractLancamentoStrategy implements LancamentoStrategy{
         copia.setTipo(base.getTipo());
         copia.setDescricao(base.getDescricao());
         copia.setValor(base.getValor());
+        copia.setValorOriginal(base.getValorOriginal());
+        copia.setTipoAjuste(base.getTipoAjuste());
+        copia.setValorAjuste(base.getValorAjuste());
         copia.setConta(base.getConta());
         copia.setContaDestino(base.getContaDestino());
         copia.setCategoria(base.getCategoria());

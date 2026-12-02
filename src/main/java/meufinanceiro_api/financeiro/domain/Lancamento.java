@@ -3,6 +3,7 @@ package meufinanceiro_api.financeiro.domain;
 import jakarta.persistence.*;
 import lombok.*;
 import meufinanceiro_api.financeiro.enums.StatusLancamento;
+import meufinanceiro_api.financeiro.enums.TipoAjusteLancamento;
 import meufinanceiro_api.financeiro.enums.TipoLancamento;
 import meufinanceiro_api.financeiro.enums.TipoRecorrencia;
 
@@ -32,6 +33,16 @@ public class Lancamento {
 
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal valor;
+
+    @Column(name = "valor_original", precision = 19, scale = 2)
+    private BigDecimal valorOriginal;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tipo_ajuste")
+    private TipoAjusteLancamento tipoAjuste;
+
+    @Column(name = "valor_ajuste", precision = 19, scale = 2)
+    private BigDecimal valorAjuste;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(

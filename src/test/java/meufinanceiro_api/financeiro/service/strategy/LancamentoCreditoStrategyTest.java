@@ -16,6 +16,7 @@ import meufinanceiro_api.financeiro.domain.Lancamento;
 import meufinanceiro_api.financeiro.domain.Subcategoria;
 import meufinanceiro_api.financeiro.dto.LancamentoUpdateDTO;
 import meufinanceiro_api.financeiro.enums.StatusLancamento;
+import meufinanceiro_api.financeiro.enums.TipoAjusteLancamento;
 import meufinanceiro_api.financeiro.enums.TipoLancamento;
 import meufinanceiro_api.financeiro.enums.TipoRecorrencia;
 import meufinanceiro_api.financeiro.exception.RegraNegocioException;
@@ -200,6 +201,9 @@ class LancamentoCreditoStrategyTest {
             entity.setTipo(dto.tipo());
             entity.setDescricao(dto.descricao());
             entity.setValor(dto.valor());
+            entity.setValorOriginal(dto.valorOriginal());
+            entity.setTipoAjuste(dto.tipoAjuste());
+            entity.setValorAjuste(dto.valorAjuste());
             entity.setDataLancamento(dto.dataLancamento());
             entity.setDataVencimento(dto.dataVencimento());
             entity.setDataEfetivacao(dto.dataEfetivacao());
@@ -217,6 +221,9 @@ class LancamentoCreditoStrategyTest {
                 TipoLancamento.DESPESA,
                 "Onebasics",
                 new BigDecimal("48.98"),
+                null,
+                null,
+                null,
                 null,
                 null,
                 vestuario.getId(),
@@ -250,6 +257,9 @@ class LancamentoCreditoStrategyTest {
                 new BigDecimal("59.00"), // +10.00 (menor que os 12.00 disponíveis, embora 59.00 > 12.00)
                 null,
                 null,
+                null,
+                null,
+                null,
                 vestuario.getId(),
                 camisas.getId(),
                 LocalDate.of(2026, 10, 6),
@@ -273,6 +283,9 @@ class LancamentoCreditoStrategyTest {
                 new BigDecimal("65.00"), // +6.00 (restam apenas 2.00 disponíveis)
                 null,
                 null,
+                null,
+                null,
+                null,
                 vestuario.getId(),
                 camisas.getId(),
                 LocalDate.of(2026, 10, 6),
@@ -294,6 +307,9 @@ class LancamentoCreditoStrategyTest {
                 TipoLancamento.DESPESA,
                 "Onebasics Camiseta",
                 new BigDecimal("49.00"),
+                null,
+                null,
+                null,
                 null,
                 null,
                 vestuario.getId(),
@@ -328,6 +344,9 @@ class LancamentoCreditoStrategyTest {
                 new BigDecimal("49.00"),
                 null,
                 null,
+                null,
+                null,
+                null,
                 vestuario.getId(),
                 camisas.getId(),
                 LocalDate.of(2026, 10, 6),
@@ -355,6 +374,9 @@ class LancamentoCreditoStrategyTest {
                 new BigDecimal("48.98"),
                 null,
                 null,
+                null,
+                null,
+                null,
                 vestuario.getId(),
                 camisas.getId(),
                 LocalDate.of(2026, 10, 6),
@@ -374,6 +396,9 @@ class LancamentoCreditoStrategyTest {
                 TipoLancamento.DESPESA,
                 "Onebasics",
                 new BigDecimal("20.00"),
+                null,
+                null,
+                null,
                 null,
                 null,
                 vestuario.getId(),
@@ -413,6 +438,9 @@ class LancamentoCreditoStrategyTest {
                 new BigDecimal("48.98"),
                 null,
                 null,
+                null,
+                null,
+                null,
                 vestuario.getId(),
                 camisas.getId(),
                 LocalDate.of(2026, 10, 6),
@@ -430,5 +458,31 @@ class LancamentoCreditoStrategyTest {
         assertEquals(LocalDate.of(2026, 12, 12), parcelaDezembro.getDataVencimento());
         assertEquals(new BigDecimal("100.00"), faturaDezembroAberta.getValorTotal());
         assertEquals(new BigDecimal("48.98"), faturaOutroCartao.getValorTotal());
+    }
+
+    @Test
+    void deveRejeitarAjusteDeDescontoOuEncargoEmCompraNoCartao() {
+        LancamentoUpdateDTO comDescontoNoCartao = new LancamentoUpdateDTO(
+                TipoLancamento.DESPESA,
+                "Onebasics",
+                new BigDecimal("40.00"),
+                new BigDecimal("49.00"),
+                TipoAjusteLancamento.DESCONTO,
+                new BigDecimal("9.00"),
+                null,
+                null,
+                vestuario.getId(),
+                camisas.getId(),
+                LocalDate.of(2026, 10, 6),
+                null,
+                null,
+                StatusLancamento.PENDENTE,
+                null,
+                amazonCard.getId(),
+                null
+        );
+
+        assertThrows(RegraNegocioException.class, () -> strategy.atualizar(parcelaDezembro, comDescontoNoCartao, false));
+        verify(lancamentoRepository, never()).save(any(Lancamento.class));
     }
 }

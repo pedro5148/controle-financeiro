@@ -221,10 +221,7 @@ public class LancamentoService {
 
         if (dto != null) {
             if (dto.valor() != null) {
-                if (dto.valor().compareTo(BigDecimal.ZERO) <= 0) {
-                    throw new RegraNegocioException("O valor deve ser maior que zero.");
-                }
-                lancamento.setValor(dto.valor());
+                LancamentoAjusteCalculator.aplicarAlteracaoValorNaEfetivacao(lancamento, dto.valor());
             }
 
             if (dto.contaId() != null) {

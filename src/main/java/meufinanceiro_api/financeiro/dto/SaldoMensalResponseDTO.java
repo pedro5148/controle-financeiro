@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 public record SaldoMensalResponseDTO(
         BigDecimal saldoInicialMes,
         BigDecimal saldoAtual,
+        BigDecimal saldoRealizadoPeriodo,
         BigDecimal saldoPrevistoFimMes
 ) {
 }

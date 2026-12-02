@@ -1,6 +1,7 @@
 package meufinanceiro_api.financeiro.dto;
 
 import meufinanceiro_api.financeiro.enums.StatusLancamento;
+import meufinanceiro_api.financeiro.enums.TipoAjusteLancamento;
 import meufinanceiro_api.financeiro.enums.TipoLancamento;
 import meufinanceiro_api.financeiro.enums.TipoRecorrencia;
 
@@ -12,6 +13,9 @@ public record LancamentoResponseDTO(
         TipoLancamento tipo,
         String descricao,
         BigDecimal valor,
+        BigDecimal valorOriginal,
+        TipoAjusteLancamento tipoAjuste,
+        BigDecimal valorAjuste,
 
         ContaResponseDTO conta,
         ContaResponseDTO contaDestino,
