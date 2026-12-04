@@ -6,6 +6,7 @@ import meufinanceiro_api.faturamento.domain.CartaoCredito;
 import meufinanceiro_api.faturamento.repository.FaturaRepository;
 import meufinanceiro_api.financeiro.domain.Conta;
 import meufinanceiro_api.financeiro.domain.Lancamento;
+import meufinanceiro_api.financeiro.dto.AtualizarValorLancamentoRequestDTO;
 import meufinanceiro_api.financeiro.dto.CategoriaResponseDTO;
 import meufinanceiro_api.financeiro.dto.EfetivacaoLancamentoRequestDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoRequestDTO;
@@ -193,6 +194,28 @@ public class LancamentoService {
         }
 
         return strategy.atualizar(existente, dto, atualizarPendentesDoGrupo);
+    }
+
+    @Transactional
+    public LancamentoResponseDTO atualizarValor(Long id, AtualizarValorLancamentoRequestDTO dto) {
+        if (dto == null || dto.valor() == null) {
+            throw new RegraNegocioException("O valor é obrigatório.");
+        }
+
+        Lancamento existente = lancamentoRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Lançamento não encontrado."));
+
+        if (existente.getPagamentoFaturaId() != null) {
+            throw new RegraNegocioException(
+                    "Movimentações de pagamento de fatura não podem ser editadas diretamente. Caso necessário, estorne o pagamento nos detalhes da fatura.");
+        }
+
+        LancamentoStrategy strategy = lancamentoStrategies.stream()
+                .filter(s -> s.isApplicable(existente))
+                .findFirst()
+                .orElseThrow(() -> new RegraNegocioException("Estratégia não suportada para o lançamento original."));
+
+        return strategy.atualizarValor(existente, dto.valor());
     }
 
     @Transactional

@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import meufinanceiro_api.financeiro.dto.AtualizarValorLancamentoRequestDTO;
 import meufinanceiro_api.financeiro.dto.EfetivacaoLancamentoRequestDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoRequestDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoResponseDTO;
@@ -91,6 +92,14 @@ public class LancamentoController {
             @RequestParam(required = false, defaultValue = "false") boolean atualizarPendentesDoGrupo,
             @Valid @RequestBody LancamentoUpdateDTO dto) {
         return ResponseEntity.ok(lancamentoService.atualizar(id, dto, atualizarPendentesDoGrupo));
+    }
+
+    @Operation(summary = "Atualizar valor do lançamento", description = "Atualiza exclusivamente o valor final de um lançamento existente, preservando os demais campos, recalculando o impacto financeiro na mesma transação e sem propagar a alteração para outras parcelas do grupo.")
+    @PatchMapping("/{id}/valor")
+    public ResponseEntity<LancamentoResponseDTO> atualizarValor(
+            @PathVariable Long id,
+            @Valid @RequestBody AtualizarValorLancamentoRequestDTO dto) {
+        return ResponseEntity.ok(lancamentoService.atualizarValor(id, dto));
     }
 
     @Operation(summary = "Efetivar lançamento (baixa rápida)", description = "Altera rapidamente o status de um lançamento normal PENDENTE para EFETIVADO, aplicando imediatamente o crédito/débito no saldo da conta bancária. Permite opcionalmente informar a data de efetivação e atualizar o valor ou a(s) conta(s) no momento da baixa.")

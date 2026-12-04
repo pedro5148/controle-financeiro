@@ -112,6 +112,61 @@ public final class LancamentoAjusteCalculator {
         lancamento.setValor(valorFinal);
     }
 
+    public static BigDecimal validarENormalizarValor(BigDecimal valorInformado) {
+        BigDecimal valorNormalizado = normalizarEscalaMonetaria(valorInformado, "O valor");
+        validarValorPositivoDentroDoLimite(valorNormalizado, "O valor");
+        return valorNormalizado;
+    }
+
+    public static void aplicarAtualizacaoExclusivaValor(Lancamento lancamento, BigDecimal novoValorInformado) {
+        BigDecimal novoValor = validarENormalizarValor(novoValorInformado);
+
+        boolean despesaForaCartao = lancamento.getTipo() == TipoLancamento.DESPESA
+                && lancamento.getCartaoCreditoId() == null;
+
+        if (!despesaForaCartao) {
+            lancamento.setValor(novoValor);
+            return;
+        }
+
+        TipoAjusteLancamento tipoAjuste = lancamento.getTipoAjuste();
+        BigDecimal valorAjuste = lancamento.getValorAjuste();
+        boolean possuiAjusteAtivo = (tipoAjuste == TipoAjusteLancamento.DESCONTO
+                || tipoAjuste == TipoAjusteLancamento.ENCARGO)
+                && valorAjuste != null
+                && valorAjuste.compareTo(BigDecimal.ZERO) > 0;
+
+        if (possuiAjusteAtivo) {
+            BigDecimal valorAjusteNormalizado = normalizarEscalaMonetaria(valorAjuste, "O valor do ajuste");
+            BigDecimal novoValorOriginal;
+
+            if (tipoAjuste == TipoAjusteLancamento.DESCONTO) {
+                novoValorOriginal = novoValor.add(valorAjusteNormalizado);
+            } else {
+                novoValorOriginal = novoValor.subtract(valorAjusteNormalizado);
+                if (novoValorOriginal.compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new RegraNegocioException(
+                            "O novo valor deve ser maior que o encargo existente para manter o valor original maior que zero.");
+                }
+            }
+
+            validarValorPositivoDentroDoLimite(novoValorOriginal, "O valor original");
+
+            lancamento.setValorOriginal(novoValorOriginal);
+            lancamento.setTipoAjuste(tipoAjuste);
+            lancamento.setValorAjuste(valorAjusteNormalizado);
+            lancamento.setValor(novoValor);
+            return;
+        }
+
+        lancamento.setValor(novoValor);
+        if (possuiMetadadosAjuste(lancamento)) {
+            lancamento.setValorOriginal(novoValor);
+            lancamento.setTipoAjuste(TipoAjusteLancamento.NENHUM);
+            lancamento.setValorAjuste(ZERO_MONETARIO);
+        }
+    }
+
     public static void aplicarAlteracaoValorNaEfetivacao(Lancamento lancamento, BigDecimal novoValorInformado) {
         BigDecimal novoValor = normalizarEscalaMonetaria(novoValorInformado, "O valor");
         validarValorPositivoDentroDoLimite(novoValor, "O valor");

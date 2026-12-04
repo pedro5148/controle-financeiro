@@ -5,6 +5,7 @@ import meufinanceiro_api.financeiro.dto.LancamentoRequestDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoResponseDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoUpdateDTO;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 public interface LancamentoStrategy {
@@ -13,5 +14,6 @@ public interface LancamentoStrategy {
     boolean isApplicable(Lancamento lancamento);
     List<LancamentoResponseDTO> processar(LancamentoRequestDTO dto);
     LancamentoResponseDTO atualizar(Lancamento existente, LancamentoUpdateDTO dto, boolean atualizarPendentesDoGrupo);
+    LancamentoResponseDTO atualizarValor(Lancamento existente, BigDecimal novoValor);
     void excluir(Lancamento lancamento, boolean excluirPendentesDoGrupo);
 }

@@ -15,6 +15,7 @@ import meufinanceiro_api.financeiro.repository.CategoriaRepository;
 import meufinanceiro_api.financeiro.repository.ContaRepository;
 import meufinanceiro_api.financeiro.repository.LancamentoRepository;
 import meufinanceiro_api.financeiro.repository.SubcategoriaRepository;
+import meufinanceiro_api.financeiro.service.LancamentoAjusteCalculator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -210,6 +211,51 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
         }
 
         posProcessarAtualizacao(salvo, dto);
+
+        return mapper.toResponseDTO(salvo);
+    }
+
+    @Override
+    @Transactional
+    public LancamentoResponseDTO atualizarValor(Lancamento lancamentoExistente, BigDecimal novoValor) {
+        BigDecimal valorAnterior = lancamentoExistente.getValor();
+
+        LancamentoAjusteCalculator.aplicarAtualizacaoExclusivaValor(lancamentoExistente, novoValor);
+
+        Lancamento salvo = repository.save(lancamentoExistente);
+        repository.flush();
+
+        if (salvo.getStatus() == StatusLancamento.EFETIVADO) {
+            BigDecimal diferenca = salvo.getValor().subtract(valorAnterior);
+            int comparacao = diferenca.compareTo(BigDecimal.ZERO);
+            if (comparacao != 0) {
+                switch (salvo.getTipo()) {
+                    case DESPESA -> {
+                        if (comparacao > 0) {
+                            salvo.getConta().debitar(diferenca);
+                        } else {
+                            salvo.getConta().creditar(diferenca.abs());
+                        }
+                    }
+                    case RECEITA -> {
+                        if (comparacao > 0) {
+                            salvo.getConta().creditar(diferenca);
+                        } else {
+                            salvo.getConta().debitar(diferenca.abs());
+                        }
+                    }
+                    case TRANSFERENCIA -> {
+                        if (comparacao > 0) {
+                            salvo.getConta().debitar(diferenca);
+                            salvo.getContaDestino().creditar(diferenca);
+                        } else {
+                            salvo.getConta().creditar(diferenca.abs());
+                            salvo.getContaDestino().debitar(diferenca.abs());
+                        }
+                    }
+                }
+            }
+        }
 
         return mapper.toResponseDTO(salvo);
     }

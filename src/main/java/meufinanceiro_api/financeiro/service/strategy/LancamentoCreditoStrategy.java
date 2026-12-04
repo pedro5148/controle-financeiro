@@ -18,6 +18,7 @@ import meufinanceiro_api.financeiro.repository.CategoriaRepository;
 import meufinanceiro_api.financeiro.repository.ContaRepository;
 import meufinanceiro_api.financeiro.repository.LancamentoRepository;
 import meufinanceiro_api.financeiro.repository.SubcategoriaRepository;
+import meufinanceiro_api.financeiro.service.LancamentoAjusteCalculator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -125,6 +126,36 @@ public class LancamentoCreditoStrategy extends AbstractLancamentoStrategy {
         }
 
         posProcessarAtualizacao(salvo, dto);
+
+        return mapper.toResponseDTO(salvo);
+    }
+
+    @Override
+    @Transactional
+    public LancamentoResponseDTO atualizarValor(Lancamento lancamentoExistente, BigDecimal novoValor) {
+        BigDecimal novoValorNormalizado = LancamentoAjusteCalculator.validarENormalizarValor(novoValor);
+
+        Long faturaId = lancamentoExistente.getFaturaId();
+        if (faturaId == null) {
+            throw new RegraNegocioException("Lançamento no cartão de crédito sem fatura vinculada.");
+        }
+
+        Fatura faturaOriginal = faturaService.buscarEntidadePorId(faturaId);
+        faturaOriginal.validarAbertaParaMovimentacao();
+
+        CartaoCredito cartao = cartaoCreditoService.obterCartaoAtivo(lancamentoExistente.getCartaoCreditoId());
+
+        BigDecimal valorAnterior = lancamentoExistente.getValor();
+        BigDecimal diferencaValor = novoValorNormalizado.subtract(valorAnterior);
+        if (diferencaValor.compareTo(BigDecimal.ZERO) > 0) {
+            cartaoCreditoService.validarLimiteDisponivel(cartao, diferencaValor);
+        }
+
+        ajustarValorFaturaPelaDiferenca(faturaId, diferencaValor);
+        LancamentoAjusteCalculator.aplicarAtualizacaoExclusivaValor(lancamentoExistente, novoValorNormalizado);
+
+        Lancamento salvo = repository.save(lancamentoExistente);
+        repository.flush();
 
         return mapper.toResponseDTO(salvo);
     }
