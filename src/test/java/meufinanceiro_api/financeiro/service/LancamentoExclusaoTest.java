@@ -20,7 +20,9 @@ import static org.mockito.Mockito.*;
 
 class LancamentoExclusaoTest {
     private final LancamentoRepository repository = mock(LancamentoRepository.class);
-    private final LancamentoNormalStrategy strategy = new LancamentoNormalStrategy(repository, null, null, null, null);
+    private final RecorrenciaDespesaService recorrenciaDespesaService = mock(RecorrenciaDespesaService.class);
+    private final LancamentoNormalStrategy strategy = new LancamentoNormalStrategy(
+            repository, null, null, null, null, recorrenciaDespesaService);
     private final LancamentoService service = new LancamentoService(repository, null, null, null, List.of(strategy));
 
     private Lancamento parcela(long id, int numero, TipoLancamento tipo, StatusLancamento status, Conta conta, Conta destino) {

@@ -44,6 +44,7 @@ public class LancamentoController {
             @RequestParam(required = false) Long categoriaId,
             @RequestParam(required = false) Long subcategoriaId,
             @RequestParam(required = false) Long grupoParcelamentoId,
+            @RequestParam(required = false) Long recorrenciaId,
             @RequestParam(required = false) Long cartaoCreditoId,
             @RequestParam(required = false) Long faturaId,
             @RequestParam(required = false) Integer mes,
@@ -51,7 +52,7 @@ public class LancamentoController {
             @PageableDefault(sort = "dataLancamento", direction = Sort.Direction.DESC, size = 20) Pageable pageable) {
 
         return ResponseEntity.ok(lancamentoService.listar(
-                descricao, tipo, status, contaId, categoriaId, subcategoriaId, grupoParcelamentoId, cartaoCreditoId, faturaId, mes, ano, pageable));
+                descricao, tipo, status, contaId, categoriaId, subcategoriaId, grupoParcelamentoId, recorrenciaId, cartaoCreditoId, faturaId, mes, ano, pageable));
     }
 
     @Operation(summary = "Resumo mensal de pendências", description = "Retorna a quantidade e o valor total de despesas, receitas e transferências pendentes no mês informado. Cada fatura de cartão de crédito não paga (em aberto/fechada) com saldo restante no mês é contabilizada como 1 registro de despesa pendente com o valor do saldo restante da fatura.")
@@ -78,7 +79,7 @@ public class LancamentoController {
         return ResponseEntity.ok(lancamentoService.buscarPorId(id));
     }
 
-    @Operation(summary = "Criar lançamento(s)", description = "Cadastra um lançamento avulso ou gera múltiplos lançamentos mensais quando o tipo de recorrência for PARCELADO.")
+    @Operation(summary = "Criar lançamento(s)", description = "Cadastra um lançamento avulso (NENHUMA), gera múltiplas parcelas (PARCELADO) ou cria uma regra de despesa fixa mensal com janela inicial de 12 meses (FIXO_MENSAL).")
     @PostMapping
     public ResponseEntity<List<LancamentoResponseDTO>> criar(@Valid @RequestBody LancamentoRequestDTO dto) {
         List<LancamentoResponseDTO> criados = lancamentoService.criarLancamentos(dto);

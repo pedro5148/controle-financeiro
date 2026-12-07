@@ -34,6 +34,8 @@ public record LancamentoResponseDTO(
         Integer parcelaAtual,
         Integer totalParcelas,
         Long grupoParcelamentoId,
+        Long recorrenciaId,
+        String competenciaMensal,
 
         // Soft Links com Módulo de Faturamento
         Long cartaoCreditoId,

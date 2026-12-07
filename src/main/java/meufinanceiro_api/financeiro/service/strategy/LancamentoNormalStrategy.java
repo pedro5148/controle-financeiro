@@ -16,6 +16,7 @@ import meufinanceiro_api.financeiro.repository.ContaRepository;
 import meufinanceiro_api.financeiro.repository.LancamentoRepository;
 import meufinanceiro_api.financeiro.repository.SubcategoriaRepository;
 import meufinanceiro_api.financeiro.service.LancamentoAjusteCalculator;
+import meufinanceiro_api.financeiro.service.RecorrenciaDespesaService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,12 +29,17 @@ import java.util.Objects;
 @Service
 public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
 
+    private final RecorrenciaDespesaService recorrenciaDespesaService;
+
     public LancamentoNormalStrategy(LancamentoRepository repository,
             ContaRepository contaRepository,
             CategoriaRepository categoriaRepository,
             SubcategoriaRepository subcategoriaRepository,
-            LancamentoMapper mapper) {
+            LancamentoMapper mapper,
+            RecorrenciaDespesaService recorrenciaDespesaService) {
         super(repository, contaRepository, categoriaRepository, subcategoriaRepository, mapper);
+        this.recorrenciaDespesaService = Objects.requireNonNull(
+                recorrenciaDespesaService, "recorrenciaDespesaService é obrigatório");
     }
 
     @Override
@@ -129,6 +135,8 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
                 }
                 lancamentosSalvos.add(salvo);
             }
+        } else if (lancamentoBase.getTipoRecorrencia() == TipoRecorrencia.FIXO_MENSAL) {
+            return recorrenciaDespesaService.criarApartirDeLancamento(lancamentoBase, dto);
         } else {
             // Lançamento avulso (NENHUMA)
             lancamentoBase.setParcelaAtual(1);
@@ -170,6 +178,17 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
     @Override
     @Transactional
     public LancamentoResponseDTO atualizar(Lancamento lancamentoExistente, LancamentoUpdateDTO dto, boolean atualizarPendentesDoGrupo) {
+        if (lancamentoExistente.getTipoRecorrencia() == TipoRecorrencia.FIXO_MENSAL) {
+            if (atualizarPendentesDoGrupo) {
+                throw new RegraNegocioException(
+                        "Para editar a partir de uma competência em uma despesa fixa mensal, utilize o endpoint de recorrências.");
+            }
+            if (dto.tipo() != TipoLancamento.DESPESA) {
+                throw new RegraNegocioException(
+                        "Uma ocorrência de despesa fixa mensal deve permanecer do tipo DESPESA.");
+            }
+        }
+
         StatusLancamento statusAnterior = lancamentoExistente.getStatus();
         TipoLancamento tipoAnterior = lancamentoExistente.getTipo();
         BigDecimal valorAnterior = lancamentoExistente.getValor();
@@ -323,5 +342,10 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
 
     @Override
     protected void posProcessarExclusao(Lancamento lancamento) {
+        if (lancamento.getRecorrenciaId() != null && lancamento.getCompetenciaMensal() != null) {
+            recorrenciaDespesaService.registrarExcecaoCompetencia(
+                    lancamento.getRecorrenciaId(),
+                    lancamento.getCompetenciaMensal());
+        }
     }
 }

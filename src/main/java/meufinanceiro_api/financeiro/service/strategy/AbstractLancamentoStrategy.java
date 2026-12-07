@@ -149,6 +149,16 @@ public abstract class AbstractLancamentoStrategy implements LancamentoStrategy{
             if (dto.tipoValorParcelamento() == null) {
                 throw new RegraNegocioException("Para lançamentos parcelados, informe se o valor corresponde ao VALOR_TOTAL ou VALOR_PARCELA.");
             }
+        } else if (dto.tipoRecorrencia() == TipoRecorrencia.FIXO_MENSAL) {
+            if (dto.quantidadeParcelas() != null || dto.tipoValorParcelamento() != null) {
+                throw new RegraNegocioException("Despesas fixas mensais não podem informar quantidade de parcelas nem tipo de valor de parcelamento.");
+            }
+            if (dto.tipo() != TipoLancamento.DESPESA) {
+                throw new RegraNegocioException("Despesas fixas mensais são permitidas apenas para lançamentos do tipo DESPESA.");
+            }
+            if (dto.cartaoCreditoId() != null) {
+                throw new RegraNegocioException("Despesas fixas mensais não são suportadas no cartão de crédito.");
+            }
         } else {
             if (dto.quantidadeParcelas() != null || dto.tipoValorParcelamento() != null) {
                 throw new RegraNegocioException("A quantidade de parcelas e o tipo de valor do parcelamento só devem ser informados para lançamentos PARCELADOS.");
@@ -307,6 +317,8 @@ public abstract class AbstractLancamentoStrategy implements LancamentoStrategy{
         copia.setParcelaAtual(base.getParcelaAtual());
         copia.setTotalParcelas(base.getTotalParcelas());
         copia.setGrupoParcelamentoId(base.getGrupoParcelamentoId());
+        copia.setRecorrenciaId(base.getRecorrenciaId());
+        copia.setCompetenciaMensal(base.getCompetenciaMensal());
         copia.setFaturaId(base.getFaturaId());
         copia.setCartaoCreditoId(base.getCartaoCreditoId());
         copia.setDocumentoFiscalId(base.getDocumentoFiscalId());

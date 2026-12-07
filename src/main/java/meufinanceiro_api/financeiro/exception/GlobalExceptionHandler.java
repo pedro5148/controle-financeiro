@@ -74,6 +74,10 @@ public class GlobalExceptionHandler {
             return org.springframework.http.ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(new StandardError(409, "Conflito", "Esta correção já foi processada anteriormente (chave de idempotência duplicada).", null));
         }
+        if (detalhe != null && detalhe.toLowerCase().contains("uk_lancamentos_recorrencia_competencia")) {
+            return org.springframework.http.ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(new StandardError(409, "Conflito", "Já existe um lançamento gerado para esta recorrência na competência mensal informada.", null));
+        }
         return org.springframework.http.ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new StandardError(400, "Violação de Integridade", "A operação não pode ser concluída pois o registro está vinculado a outros recursos do sistema.", null));
     }

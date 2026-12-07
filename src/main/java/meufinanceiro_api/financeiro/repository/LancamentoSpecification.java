@@ -21,6 +21,7 @@ public class LancamentoSpecification {
             Long categoriaId,
             Long subcategoriaId,
             Long grupoParcelamentoId,
+            Long recorrenciaId,
             Long cartaoCreditoId,
             Long faturaId,
             Integer mes,
@@ -59,6 +60,10 @@ public class LancamentoSpecification {
 
             if (grupoParcelamentoId != null) {
                 predicates.add(cb.equal(root.get("grupoParcelamentoId"), grupoParcelamentoId));
+            }
+
+            if (recorrenciaId != null) {
+                predicates.add(cb.equal(root.get("recorrenciaId"), recorrenciaId));
             }
 
             if (cartaoCreditoId != null) {

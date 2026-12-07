@@ -69,6 +69,8 @@ class LancamentoControllerAtualizarValorTest {
                 null,
                 null,
                 null,
+                null,
+                null,
                 null
         );
 

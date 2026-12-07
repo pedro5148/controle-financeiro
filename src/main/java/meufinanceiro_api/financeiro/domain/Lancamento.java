@@ -11,7 +11,12 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "lancamentos", uniqueConstraints = { })
+@Table(name = "lancamentos", uniqueConstraints = {
+        @UniqueConstraint(
+                name = "uk_lancamentos_recorrencia_competencia",
+                columnNames = {"recorrencia_id", "competencia_mensal"}
+        )
+})
 @Getter
 @Setter
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
@@ -98,6 +103,12 @@ public class Lancamento {
 
     @Column(name = "grupo_parcelamento_id")
     private Long grupoParcelamentoId;
+
+    @Column(name = "recorrencia_id")
+    private Long recorrenciaId;
+
+    @Column(name = "competencia_mensal", length = 7)
+    private String competenciaMensal;
 
     @Column(name = "cartao_credito_id")
     private Long cartaoCreditoId;

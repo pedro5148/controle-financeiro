@@ -45,12 +45,15 @@ class LancamentoAjusteTest {
     private final SubcategoriaRepository subcategoriaRepository = mock(SubcategoriaRepository.class);
     private final LancamentoMapper lancamentoMapper = mock(LancamentoMapper.class);
 
+    private final RecorrenciaDespesaService recorrenciaDespesaService = mock(RecorrenciaDespesaService.class);
+
     private final LancamentoNormalStrategy strategy = new LancamentoNormalStrategy(
             lancamentoRepository,
             contaRepository,
             categoriaRepository,
             subcategoriaRepository,
-            lancamentoMapper
+            lancamentoMapper,
+            recorrenciaDespesaService
     );
 
     private final LancamentoService service = new LancamentoService(
@@ -145,6 +148,8 @@ class LancamentoAjusteTest {
                     entity.getParcelaAtual(),
                     entity.getTotalParcelas(),
                     entity.getGrupoParcelamentoId(),
+                    entity.getRecorrenciaId(),
+                    entity.getCompetenciaMensal(),
                     entity.getCartaoCreditoId(),
                     entity.getFaturaId(),
                     entity.getPagamentoFaturaId(),

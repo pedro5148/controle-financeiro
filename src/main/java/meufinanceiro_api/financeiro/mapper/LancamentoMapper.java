@@ -23,6 +23,8 @@ public interface LancamentoMapper {
     @Mapping(target = "parcelaAtual", ignore = true)
     @Mapping(target = "totalParcelas", ignore = true)
     @Mapping(target = "grupoParcelamentoId", ignore = true)
+    @Mapping(target = "recorrenciaId", ignore = true)
+    @Mapping(target = "competenciaMensal", ignore = true)
     @Mapping(target = "faturaId", ignore = true)
     @Mapping(target = "pagamentoFaturaId", ignore = true)
     Lancamento toEntity(LancamentoRequestDTO dto);
@@ -39,6 +41,8 @@ public interface LancamentoMapper {
     @Mapping(target = "parcelaAtual", ignore = true)
     @Mapping(target = "totalParcelas", ignore = true)
     @Mapping(target = "grupoParcelamentoId", ignore = true)
+    @Mapping(target = "recorrenciaId", ignore = true)
+    @Mapping(target = "competenciaMensal", ignore = true)
     @Mapping(target = "faturaId", ignore = true)
     @Mapping(target = "pagamentoFaturaId", ignore = true)
     void atualizarEntidade(LancamentoUpdateDTO dto, @MappingTarget Lancamento entidade);

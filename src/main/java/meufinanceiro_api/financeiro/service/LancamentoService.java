@@ -18,6 +18,7 @@ import meufinanceiro_api.financeiro.dto.ResumoPendenteTipoDTO;
 import meufinanceiro_api.financeiro.dto.SubcategoriaResponseDTO;
 import meufinanceiro_api.financeiro.enums.StatusLancamento;
 import meufinanceiro_api.financeiro.enums.TipoLancamento;
+import meufinanceiro_api.financeiro.enums.TipoRecorrencia;
 import meufinanceiro_api.financeiro.exception.RegraNegocioException;
 import meufinanceiro_api.financeiro.mapper.LancamentoMapper;
 import meufinanceiro_api.financeiro.repository.ContaRepository;
@@ -120,13 +121,14 @@ public class LancamentoService {
             Long categoriaId,
             Long subcategoriaId,
             Long grupoParcelamentoId,
+            Long recorrenciaId,
             Long cartaoCreditoId,
             Long faturaId,
             Integer mes,
             Integer ano,
             Pageable pageable) {
         Specification<Lancamento> spec = LancamentoSpecification
-                .filtroAvancado(descricao, tipo, status, contaId, categoriaId, subcategoriaId, grupoParcelamentoId, cartaoCreditoId, faturaId, mes, ano);
+                .filtroAvancado(descricao, tipo, status, contaId, categoriaId, subcategoriaId, grupoParcelamentoId, recorrenciaId, cartaoCreditoId, faturaId, mes, ano);
         Page<Lancamento> paginasEntidade = lancamentoRepository.findAll(spec, pageable);
         return paginasEntidade.map(lancamentoMapper::toResponseDTO);
     }
@@ -380,6 +382,11 @@ public class LancamentoService {
         if (existente.getPagamentoFaturaId() != null) {
             throw new RegraNegocioException(
                     "Movimentações de pagamento de fatura não podem ser excluídas diretamente. Para desfazer, estorne o pagamento nos detalhes da fatura.");
+        }
+
+        if (excluirPendentesDoGrupo && existente.getTipoRecorrencia() == TipoRecorrencia.FIXO_MENSAL) {
+            throw new RegraNegocioException(
+                    "Para cancelar ocorrências futuras de uma despesa fixa mensal, utilize o endpoint de encerramento da recorrência.");
         }
 
         LancamentoStrategy strategy = lancamentoStrategies.stream()

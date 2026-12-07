@@ -11,6 +11,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -19,6 +20,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, JpaSpecificationExecutor<Lancamento> {
@@ -46,6 +48,66 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
     @EntityGraph(attributePaths = { "conta", "contaDestino" })
     List<Lancamento> findByGrupoParcelamentoIdAndParcelaAtualGreaterThanEqualOrderByParcelaAtualAsc(
             Long grupoParcelamentoId, Integer parcelaAtual);
+
+    @Query("SELECT l.competenciaMensal FROM Lancamento l WHERE l.recorrenciaId = :recorrenciaId AND l.competenciaMensal IS NOT NULL")
+    Set<String> findCompetenciasByRecorrenciaId(@Param("recorrenciaId") Long recorrenciaId);
+
+    @EntityGraph(attributePaths = { "conta", "categoria", "subcategoria" })
+    List<Lancamento> findByRecorrenciaIdAndStatusAndCompetenciaMensalGreaterThanEqualOrderByCompetenciaMensalAsc(
+            Long recorrenciaId, StatusLancamento status, String competenciaMensal);
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO lancamentos (
+                tipo,
+                descricao,
+                valor,
+                valor_original,
+                tipo_ajuste,
+                valor_ajuste,
+                conta_id,
+                categoria_id,
+                subcategoria_id,
+                data_lancamento,
+                data_vencimento,
+                data_efetivacao,
+                status,
+                observacoes,
+                tipo_recorrencia,
+                recorrencia_id,
+                competencia_mensal
+            ) VALUES (
+                'DESPESA',
+                :descricao,
+                :valor,
+                :valor,
+                'NENHUM',
+                0.00,
+                :contaId,
+                :categoriaId,
+                CAST(:subcategoriaId AS BIGINT),
+                :dataLancamento,
+                :dataVencimento,
+                NULL,
+                'PENDENTE',
+                CAST(:observacoes AS TEXT),
+                'FIXO_MENSAL',
+                :recorrenciaId,
+                :competenciaMensal
+            )
+            ON CONFLICT (recorrencia_id, competencia_mensal) DO NOTHING
+            """, nativeQuery = true)
+    int inserirOcorrenciaFixaSeNaoExistir(
+            @Param("descricao") String descricao,
+            @Param("valor") BigDecimal valor,
+            @Param("contaId") Long contaId,
+            @Param("categoriaId") Long categoriaId,
+            @Param("subcategoriaId") Long subcategoriaId,
+            @Param("dataLancamento") LocalDate dataLancamento,
+            @Param("dataVencimento") LocalDate dataVencimento,
+            @Param("observacoes") String observacoes,
+            @Param("recorrenciaId") Long recorrenciaId,
+            @Param("competenciaMensal") String competenciaMensal);
 
     boolean existsByCategoriaId(Long categoriaId);
 

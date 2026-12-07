@@ -89,12 +89,15 @@ class LancamentoAtualizarValorTest {
             pagamentoFaturaMapper
     );
 
+    private final RecorrenciaDespesaService recorrenciaDespesaService = mock(RecorrenciaDespesaService.class);
+
     private final LancamentoNormalStrategy normalStrategy = new LancamentoNormalStrategy(
             lancamentoRepository,
             contaRepository,
             categoriaRepository,
             subcategoriaRepository,
-            lancamentoMapper
+            lancamentoMapper,
+            recorrenciaDespesaService
     );
 
     private final LancamentoCreditoStrategy creditoStrategy = new LancamentoCreditoStrategy(
@@ -199,6 +202,8 @@ class LancamentoAtualizarValorTest {
                     entity.getParcelaAtual(),
                     entity.getTotalParcelas(),
                     entity.getGrupoParcelamentoId(),
+                    entity.getRecorrenciaId(),
+                    entity.getCompetenciaMensal(),
                     entity.getCartaoCreditoId(),
                     entity.getFaturaId(),
                     entity.getPagamentoFaturaId(),
