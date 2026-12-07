@@ -109,6 +109,29 @@ public class FaturaService {
     }
 
     @Transactional
+    public Fatura obterOuCriarFaturaAbertaNaCompetenciaDaCompra(CartaoCredito cartao, LocalDate dataCompra) {
+        YearMonth competencia = cartao.calcularCompetenciaFatura(dataCompra);
+        String mesAno = CartaoCredito.formatarMesAno(competencia);
+
+        Optional<Fatura> faturaExistente = faturaRepository.findByCartaoIdAndMesAno(cartao.getId(), mesAno);
+        if (faturaExistente.isPresent()) {
+            Fatura fatura = faturaExistente.get();
+            fatura.validarAbertaParaMovimentacao();
+            return fatura;
+        }
+
+        Fatura novaFatura = new Fatura();
+        novaFatura.setCartao(cartao);
+        novaFatura.setMesAno(mesAno);
+        novaFatura.setValorTotal(BigDecimal.ZERO);
+        novaFatura.setValorPago(BigDecimal.ZERO);
+        novaFatura.setStatus(StatusFatura.ABERTA);
+        novaFatura.setDataFechamento(cartao.calcularDataFechamento(competencia));
+        novaFatura.setDataVencimento(cartao.calcularDataVencimento(competencia));
+        return faturaRepository.save(novaFatura);
+    }
+
+    @Transactional
     public Fatura adicionarValorNaFatura(Long faturaId, BigDecimal valor) {
         Fatura fatura = buscarEntidadePorId(faturaId);
         fatura.adicionarValor(valor);

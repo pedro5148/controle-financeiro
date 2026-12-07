@@ -50,4 +50,4 @@ application-local.yaml
 *.md
 gcp-env.sh
 composef.yml
-/src/main/resoures/db/migration/
+*.sql

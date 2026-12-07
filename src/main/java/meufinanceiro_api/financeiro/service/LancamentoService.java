@@ -185,17 +185,26 @@ public class LancamentoService {
                     "Movimentações de pagamento de fatura não podem ser editadas diretamente. Caso necessário, estorne o pagamento nos detalhes da fatura.");
         }
 
-        LancamentoStrategy strategy = lancamentoStrategies.stream()
+        LancamentoStrategy strategyOrigem = lancamentoStrategies.stream()
                 .filter(s -> s.isApplicable(existente))
                 .findFirst()
                 .orElseThrow(() -> new RegraNegocioException("Estratégia não suportada para o lançamento original."));
 
-        if (!strategy.isApplicable(dto)) {
-            throw new RegraNegocioException(
-                    "Não é permitido converter um lançamento de conta bancária para cartão de crédito (ou vice-versa). Exclua o lançamento e crie um novo.");
+        if (strategyOrigem.isApplicable(dto)) {
+            return strategyOrigem.atualizar(existente, dto, atualizarPendentesDoGrupo);
         }
 
-        return strategy.atualizar(existente, dto, atualizarPendentesDoGrupo);
+        LancamentoStrategy strategyDestino = lancamentoStrategies.stream()
+                .filter(s -> s.isApplicable(dto))
+                .findFirst()
+                .orElseThrow(() -> new RegraNegocioException("Estratégia não suportada para a atualização solicitada."));
+
+        if (strategyDestino.suportaConversaoDe(existente)) {
+            return strategyDestino.converter(existente, dto, atualizarPendentesDoGrupo);
+        }
+
+        throw new RegraNegocioException(
+                "Não é permitido converter um lançamento de cartão de crédito para conta bancária. Exclua o lançamento e crie um novo.");
     }
 
     @Transactional

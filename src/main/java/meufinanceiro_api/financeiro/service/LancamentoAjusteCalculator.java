@@ -118,6 +118,36 @@ public final class LancamentoAjusteCalculator {
         return valorNormalizado;
     }
 
+    public static BigDecimal validarValorParaConversaoCartao(
+            BigDecimal valorInformado,
+            BigDecimal valorOriginalInformado,
+            TipoAjusteLancamento tipoAjusteInformado,
+            BigDecimal valorAjusteInformado) {
+
+        BigDecimal valorNormalizado = normalizarEscalaMonetaria(valorInformado, "O valor");
+        BigDecimal valorOriginalNormalizado = normalizarEscalaMonetaria(valorOriginalInformado, "O valor original");
+        BigDecimal valorAjusteNormalizado = normalizarEscalaMonetaria(valorAjusteInformado, "O valor do ajuste");
+
+        boolean temTipoAjusteAtivo = tipoAjusteInformado != null
+                && tipoAjusteInformado != TipoAjusteLancamento.NENHUM;
+        boolean temValorAjusteDiferenteDeZero = valorAjusteNormalizado != null
+                && valorAjusteNormalizado.compareTo(BigDecimal.ZERO) != 0;
+
+        if (temTipoAjusteAtivo || temValorAjusteDiferenteDeZero) {
+            throw new RegraNegocioException(
+                    "Lançamentos no cartão de crédito não suportam desconto ou encargo. Remova o ajuste e informe o valor final da compra para converter.");
+        }
+
+        validarValorPositivoDentroDoLimite(valorNormalizado, "O valor");
+
+        if (valorOriginalNormalizado != null && valorOriginalNormalizado.compareTo(valorNormalizado) != 0) {
+            throw new RegraNegocioException(
+                    "Não é permitido informar valor original diferente do valor final ao converter para cartão de crédito. Informe o valor final desejado sem desconto ou encargo.");
+        }
+
+        return valorNormalizado;
+    }
+
     public static void aplicarAtualizacaoExclusivaValor(Lancamento lancamento, BigDecimal novoValorInformado) {
         BigDecimal novoValor = validarENormalizarValor(novoValorInformado);
 

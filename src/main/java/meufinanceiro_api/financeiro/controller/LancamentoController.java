@@ -86,7 +86,7 @@ public class LancamentoController {
         return ResponseEntity.status(HttpStatus.CREATED).body(criados);
     }
 
-    @Operation(summary = "Atualizar lançamento", description = "Atualiza um lançamento existente, realizando o estorno financeiro automático do estado anterior e aplicando o novo impacto no saldo. Se atualizarPendentesDoGrupo=true em um lançamento parcelado, propaga descrição, valor, categoria, subcategoria, observações e conta para as demais parcelas pendentes do mesmo grupo.")
+    @Operation(summary = "Atualizar lançamento", description = "Atualiza um lançamento existente, realizando o estorno financeiro automático do estado anterior e aplicando o novo impacto no saldo. Também permite converter uma despesa comum avulsa para despesa no cartão de crédito, estornando a conta bancária se efetivada e vinculando à fatura aberta correspondente. Se atualizarPendentesDoGrupo=true em um lançamento parcelado, propaga descrição, valor, categoria, subcategoria, observações e conta para as demais parcelas pendentes do mesmo grupo.")
     @PutMapping("/{id}")
     public ResponseEntity<LancamentoResponseDTO> atualizar(
             @PathVariable Long id,

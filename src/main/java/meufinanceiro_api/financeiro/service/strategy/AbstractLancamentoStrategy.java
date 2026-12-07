@@ -264,32 +264,37 @@ public abstract class AbstractLancamentoStrategy implements LancamentoStrategy{
         }
 
         // 4. Categoria e Subcategoria
-        if (categoriaId != null) {
-            Categoria categoria = categoriaRepository.findById(categoriaId)
-                    .orElseThrow(() -> new EntityNotFoundException("Categoria não encontrada"));
-            if (!categoria.isAtivo()) {
-                throw new RegraNegocioException("Não é possível realizar lançamentos em uma categoria inativa.");
-            }
-            lancamento.setCategoria(categoria);
-        } else {
+        lancamento.setCategoria(resolverCategoriaAtiva(categoriaId));
+        lancamento.setSubcategoria(resolverSubcategoriaAtiva(categoriaId, subcategoriaId));
+    }
+
+    protected Categoria resolverCategoriaAtiva(Long categoriaId) {
+        if (categoriaId == null) {
             throw new RegraNegocioException("Categoria é obrigatória.");
         }
-
-        if (subcategoriaId != null) {
-            Subcategoria sub = subcategoriaRepository.findById(subcategoriaId)
-                    .orElseThrow(() -> new EntityNotFoundException("Subcategoria não encontrada"));
-
-            if (!sub.isAtivo()) {
-                throw new RegraNegocioException("Não é possível realizar lançamentos em uma subcategoria inativa.");
-            }
-
-            if (!sub.getCategoria().getId().equals(categoriaId)) {
-                throw new RegraNegocioException("A Subcategoria informada não pertence à Categoria selecionada.");
-            }
-            lancamento.setSubcategoria(sub);
-        } else {
-            lancamento.setSubcategoria(null);
+        Categoria categoria = categoriaRepository.findById(categoriaId)
+                .orElseThrow(() -> new EntityNotFoundException("Categoria não encontrada"));
+        if (!categoria.isAtivo()) {
+            throw new RegraNegocioException("Não é possível realizar lançamentos em uma categoria inativa.");
         }
+        return categoria;
+    }
+
+    protected Subcategoria resolverSubcategoriaAtiva(Long categoriaId, Long subcategoriaId) {
+        if (subcategoriaId == null) {
+            return null;
+        }
+        Subcategoria sub = subcategoriaRepository.findById(subcategoriaId)
+                .orElseThrow(() -> new EntityNotFoundException("Subcategoria não encontrada"));
+
+        if (!sub.isAtivo()) {
+            throw new RegraNegocioException("Não é possível realizar lançamentos em uma subcategoria inativa.");
+        }
+
+        if (!sub.getCategoria().getId().equals(categoriaId)) {
+            throw new RegraNegocioException("A Subcategoria informada não pertence à Categoria selecionada.");
+        }
+        return sub;
     }
 
     protected abstract void preencherEntidadesEspecificas(Lancamento lancamento, LancamentoRequestDTO dto);

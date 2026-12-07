@@ -4,7 +4,10 @@ import meufinanceiro_api.faturamento.domain.CartaoCredito;
 import meufinanceiro_api.faturamento.domain.Fatura;
 import meufinanceiro_api.faturamento.service.CartaoCreditoService;
 import meufinanceiro_api.faturamento.service.FaturaService;
+import meufinanceiro_api.financeiro.domain.Categoria;
+import meufinanceiro_api.financeiro.domain.Conta;
 import meufinanceiro_api.financeiro.domain.Lancamento;
+import meufinanceiro_api.financeiro.domain.Subcategoria;
 import meufinanceiro_api.financeiro.dto.LancamentoRequestDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoResponseDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoUpdateDTO;
@@ -61,6 +64,108 @@ public class LancamentoCreditoStrategy extends AbstractLancamentoStrategy {
     @Override
     public boolean isApplicable(Lancamento lancamento) {
         return lancamento.getCartaoCreditoId() != null;
+    }
+
+    @Override
+    public boolean suportaConversaoDe(Lancamento existente) {
+        return existente != null && existente.getCartaoCreditoId() == null;
+    }
+
+    @Override
+    @Transactional
+    public LancamentoResponseDTO converter(Lancamento lancamentoExistente, LancamentoUpdateDTO dto, boolean atualizarPendentesDoGrupo) {
+        if (lancamentoExistente.getTipo() != TipoLancamento.DESPESA) {
+            throw new RegraNegocioException(
+                    "Apenas lançamentos do tipo DESPESA podem ser convertidos para cartão de crédito.");
+        }
+
+        if (dto.tipo() != TipoLancamento.DESPESA) {
+            throw new RegraNegocioException(
+                    "Lançamentos no cartão de crédito devem ser exclusivamente do tipo DESPESA.");
+        }
+
+        if (lancamentoExistente.getTipoRecorrencia() == TipoRecorrencia.PARCELADO
+                || lancamentoExistente.getGrupoParcelamentoId() != null) {
+            throw new RegraNegocioException(
+                    "Não é permitido converter despesas parceladas para cartão de crédito. Exclua o parcelamento e cadastre a compra parcelada diretamente no cartão.");
+        }
+
+        if (lancamentoExistente.getTipoRecorrencia() == TipoRecorrencia.FIXO_MENSAL
+                || lancamentoExistente.getRecorrenciaId() != null) {
+            throw new RegraNegocioException(
+                    "Não é permitido converter despesas fixas mensais (recorrentes) para cartão de crédito, pois despesas recorrentes não são suportadas no cartão.");
+        }
+
+        if (dto.contaDestinoId() != null) {
+            throw new RegraNegocioException(
+                    "A conta de destino só deve ser informada em lançamentos do tipo TRANSFERENCIA.");
+        }
+
+        if (dto.cartaoCreditoId() == null) {
+            throw new RegraNegocioException(
+                    "O cartão de crédito é obrigatório para conversão.");
+        }
+
+        if (dto.dataLancamento() == null) {
+            throw new RegraNegocioException(
+                    "A data de lançamento é obrigatória para conversão.");
+        }
+
+        BigDecimal valorFinal = LancamentoAjusteCalculator.validarValorParaConversaoCartao(
+                dto.valor(),
+                dto.valorOriginal(),
+                dto.tipoAjuste(),
+                dto.valorAjuste()
+        );
+
+        Categoria categoria = resolverCategoriaAtiva(dto.categoriaId());
+        Subcategoria subcategoria = resolverSubcategoriaAtiva(dto.categoriaId(), dto.subcategoriaId());
+
+        CartaoCredito cartao = cartaoCreditoService.obterCartaoAtivo(dto.cartaoCreditoId());
+        cartaoCreditoService.validarLimiteDisponivel(cartao, valorFinal);
+
+        Fatura faturaDestino = faturaService.obterOuCriarFaturaAbertaNaCompetenciaDaCompra(
+                cartao,
+                dto.dataLancamento()
+        );
+
+        StatusLancamento statusAnterior = lancamentoExistente.getStatus();
+        BigDecimal valorAnterior = lancamentoExistente.getValor();
+        Conta contaAnterior = lancamentoExistente.getConta();
+
+        if (statusAnterior == StatusLancamento.EFETIVADO) {
+            if (contaAnterior == null) {
+                throw new RegraNegocioException(
+                        "Despesa efetivada sem conta bancária vinculada para estorno.");
+            }
+            contaAnterior.creditar(valorAnterior);
+            contaRepository.save(contaAnterior);
+        }
+
+        mapper.atualizarEntidade(dto, lancamentoExistente);
+        lancamentoExistente.setTipo(TipoLancamento.DESPESA);
+        lancamentoExistente.setValor(valorFinal);
+        lancamentoExistente.setValorOriginal(null);
+        lancamentoExistente.setTipoAjuste(null);
+        lancamentoExistente.setValorAjuste(null);
+        lancamentoExistente.setConta(null);
+        lancamentoExistente.setContaDestino(null);
+        lancamentoExistente.setCategoria(categoria);
+        lancamentoExistente.setSubcategoria(subcategoria);
+        lancamentoExistente.setCartaoCreditoId(cartao.getId());
+        lancamentoExistente.setFaturaId(faturaDestino.getId());
+        lancamentoExistente.setDataVencimento(faturaDestino.getDataVencimento());
+        lancamentoExistente.setStatus(StatusLancamento.PENDENTE);
+        lancamentoExistente.setDataEfetivacao(null);
+        lancamentoExistente.setTipoRecorrencia(TipoRecorrencia.NENHUMA);
+        lancamentoExistente.setParcelaAtual(1);
+        lancamentoExistente.setTotalParcelas(1);
+        lancamentoExistente.setGrupoParcelamentoId(null);
+
+        Lancamento salvo = atualizarESalvarLancamento(lancamentoExistente);
+        posProcessarAtualizacao(salvo, dto);
+
+        return mapper.toResponseDTO(salvo);
     }
 
     @Override
