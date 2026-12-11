@@ -1,6 +1,7 @@
 package meufinanceiro_api.financeiro.repository;
 
 import jakarta.annotation.Nullable;
+import jakarta.persistence.LockModeType;
 import meufinanceiro_api.financeiro.domain.Lancamento;
 import meufinanceiro_api.financeiro.dto.CategoriaSubcategoriaResumoProjection;
 import meufinanceiro_api.financeiro.enums.StatusLancamento;
@@ -11,6 +12,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -27,6 +29,10 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
 
     @EntityGraph(attributePaths = { "conta", "contaDestino", "categoria", "subcategoria" })
     Optional<Lancamento> findById(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT l FROM Lancamento l WHERE l.id = :id")
+    Optional<Lancamento> findByIdForUpdate(@Param("id") Long id);
 
     @EntityGraph(attributePaths = { "conta", "contaDestino", "categoria", "subcategoria" })
     Page<Lancamento> findAll(@Nullable Specification<Lancamento> spec, Pageable pageable);
@@ -134,8 +140,11 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
             WHERE l.status = meufinanceiro_api.financeiro.enums.StatusLancamento.EFETIVADO
               AND l.pagamentoFaturaId IS NULL
               AND (
-                  (l.tipo = meufinanceiro_api.financeiro.enums.TipoLancamento.RECEITA AND l.conta.id = :contaId)
-                  OR (l.tipo = meufinanceiro_api.financeiro.enums.TipoLancamento.TRANSFERENCIA AND l.contaDestino.id = :contaId)
+                  (l.tipo = meufinanceiro_api.financeiro.enums.TipoLancamento.RECEITA
+                   AND l.valorRecebido = 0
+                   AND l.conta.id = :contaId)
+                  OR (l.tipo = meufinanceiro_api.financeiro.enums.TipoLancamento.TRANSFERENCIA
+                      AND l.contaDestino.id = :contaId)
               )
             """)
     BigDecimal somarEntradasEfetivadasPorConta(@Param("contaId") Long contaId);
@@ -164,6 +173,7 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
               AND COALESCE(l.dataEfetivacao, l.dataLancamento) >= :dataCorte
               AND (
                   (l.tipo = meufinanceiro_api.financeiro.enums.TipoLancamento.RECEITA
+                   AND l.valorRecebido = 0
                    AND ((:contaId IS NULL AND co.ativo = true) OR (co.id = :contaId)))
                   OR
                   (l.tipo = meufinanceiro_api.financeiro.enums.TipoLancamento.TRANSFERENCIA
@@ -193,7 +203,7 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
             @Param("contaId") Long contaId);
 
     @Query("""
-            SELECT COALESCE(SUM(l.valor), 0)
+            SELECT COALESCE(SUM(l.valor - l.valorRecebido), 0)
             FROM Lancamento l
             LEFT JOIN l.conta co
             LEFT JOIN l.contaDestino cd
@@ -240,7 +250,7 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
     @Query("""
             SELECT l.tipo AS tipo,
                    COUNT(l) AS quantidade,
-                   COALESCE(SUM(l.valor), 0) AS valorTotal
+                   COALESCE(SUM(l.valor - l.valorRecebido), 0) AS valorTotal
             FROM Lancamento l
             WHERE l.status = meufinanceiro_api.financeiro.enums.StatusLancamento.PENDENTE
               AND l.cartaoCreditoId IS NULL
@@ -356,6 +366,149 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
     List<CategoriaSubcategoriaResumoProjection> agruparPorCategoriaESubcategoria(
             @Param("tipo") TipoLancamento tipo,
             @Param("status") StatusLancamento status,
+            @Param("contaId") Long contaId,
+            @Param("cartaoCreditoId") Long cartaoCreditoId,
+            @Param("dataInicio") LocalDate dataInicio,
+            @Param("dataFim") LocalDate dataFim);
+
+    @Query("""
+            SELECT new meufinanceiro_api.financeiro.dto.CategoriaSubcategoriaResumoProjection(
+                c.id,
+                c.nome,
+                s.id,
+                s.nome,
+                COALESCE(SUM(l.valor - l.valorRecebido), 0),
+                COUNT(l.id)
+            )
+            FROM Lancamento l
+            JOIN l.categoria c
+            LEFT JOIN l.subcategoria s
+            LEFT JOIN l.conta co
+            WHERE l.tipo = meufinanceiro_api.financeiro.enums.TipoLancamento.RECEITA
+              AND l.status = meufinanceiro_api.financeiro.enums.StatusLancamento.PENDENTE
+              AND l.pagamentoFaturaId IS NULL
+              AND (:contaId IS NULL OR co.id = :contaId)
+              AND (:cartaoCreditoId IS NULL OR l.cartaoCreditoId = :cartaoCreditoId)
+              AND l.dataVencimento BETWEEN :dataInicio AND :dataFim
+            GROUP BY c.id, c.nome, s.id, s.nome
+            """)
+    List<CategoriaSubcategoriaResumoProjection> agruparReceitasPendentesPorCategoriaESubcategoria(
+            @Param("contaId") Long contaId,
+            @Param("cartaoCreditoId") Long cartaoCreditoId,
+            @Param("dataInicio") LocalDate dataInicio,
+            @Param("dataFim") LocalDate dataFim);
+
+    @Query("""
+            SELECT new meufinanceiro_api.financeiro.dto.CategoriaSubcategoriaResumoProjection(
+                c.id,
+                c.nome,
+                s.id,
+                s.nome,
+                COALESCE(SUM(l.valor), 0),
+                COUNT(l.id)
+            )
+            FROM Lancamento l
+            JOIN l.categoria c
+            LEFT JOIN l.subcategoria s
+            LEFT JOIN l.conta co
+            WHERE l.tipo = meufinanceiro_api.financeiro.enums.TipoLancamento.RECEITA
+              AND l.valorRecebido = 0
+              AND l.pagamentoFaturaId IS NULL
+              AND (:status IS NULL OR l.status = :status)
+              AND (:contaId IS NULL OR co.id = :contaId)
+              AND (:cartaoCreditoId IS NULL OR l.cartaoCreditoId = :cartaoCreditoId)
+              AND l.dataVencimento BETWEEN :dataInicio AND :dataFim
+            GROUP BY c.id, c.nome, s.id, s.nome
+            """)
+    List<CategoriaSubcategoriaResumoProjection> agruparReceitasSemRecebimentosParciaisPorCategoriaESubcategoria(
+            @Param("status") StatusLancamento status,
+            @Param("contaId") Long contaId,
+            @Param("cartaoCreditoId") Long cartaoCreditoId,
+            @Param("dataInicio") LocalDate dataInicio,
+            @Param("dataFim") LocalDate dataFim);
+
+    @Query("""
+            SELECT new meufinanceiro_api.financeiro.dto.CategoriaSubcategoriaResumoProjection(
+                c.id,
+                c.nome,
+                s.id,
+                s.nome,
+                COALESCE(SUM(l.valor), 0),
+                COUNT(l.id)
+            )
+            FROM Lancamento l
+            JOIN l.categoria c
+            LEFT JOIN l.subcategoria s
+            WHERE l.tipo = meufinanceiro_api.financeiro.enums.TipoLancamento.RECEITA
+              AND l.pagamentoFaturaId IS NULL
+              AND (:cartaoCreditoId IS NULL OR l.cartaoCreditoId = :cartaoCreditoId)
+              AND l.dataVencimento BETWEEN :dataInicio AND :dataFim
+            GROUP BY c.id, c.nome, s.id, s.nome
+            """)
+    List<CategoriaSubcategoriaResumoProjection> agruparTodasReceitasSemFiltroContaPorCategoriaESubcategoria(
+            @Param("cartaoCreditoId") Long cartaoCreditoId,
+            @Param("dataInicio") LocalDate dataInicio,
+            @Param("dataFim") LocalDate dataFim);
+
+    @Query("""
+            SELECT new meufinanceiro_api.financeiro.dto.CategoriaSubcategoriaResumoProjection(
+                c.id,
+                c.nome,
+                s.id,
+                s.nome,
+                COALESCE(SUM(l.valor - l.valorRecebido), 0),
+                0L
+            )
+            FROM Lancamento l
+            JOIN l.categoria c
+            LEFT JOIN l.subcategoria s
+            JOIN l.conta co
+            WHERE l.tipo = meufinanceiro_api.financeiro.enums.TipoLancamento.RECEITA
+              AND l.status = meufinanceiro_api.financeiro.enums.StatusLancamento.PENDENTE
+              AND l.valorRecebido > 0
+              AND l.pagamentoFaturaId IS NULL
+              AND co.id = :contaId
+              AND (:cartaoCreditoId IS NULL OR l.cartaoCreditoId = :cartaoCreditoId)
+              AND l.dataVencimento BETWEEN :dataInicio AND :dataFim
+              AND EXISTS (
+                  SELECT 1 FROM RecebimentoReceita r
+                  WHERE r.lancamento.id = l.id AND r.conta.id = :contaId
+              )
+            GROUP BY c.id, c.nome, s.id, s.nome
+            """)
+    List<CategoriaSubcategoriaResumoProjection> agruparSaldoRestanteReceitasParciaisComRecebimentoNaConta(
+            @Param("contaId") Long contaId,
+            @Param("cartaoCreditoId") Long cartaoCreditoId,
+            @Param("dataInicio") LocalDate dataInicio,
+            @Param("dataFim") LocalDate dataFim);
+
+    @Query("""
+            SELECT new meufinanceiro_api.financeiro.dto.CategoriaSubcategoriaResumoProjection(
+                c.id,
+                c.nome,
+                s.id,
+                s.nome,
+                COALESCE(SUM(l.valor - l.valorRecebido), 0),
+                COUNT(l.id)
+            )
+            FROM Lancamento l
+            JOIN l.categoria c
+            LEFT JOIN l.subcategoria s
+            JOIN l.conta co
+            WHERE l.tipo = meufinanceiro_api.financeiro.enums.TipoLancamento.RECEITA
+              AND l.status = meufinanceiro_api.financeiro.enums.StatusLancamento.PENDENTE
+              AND l.valorRecebido > 0
+              AND l.pagamentoFaturaId IS NULL
+              AND co.id = :contaId
+              AND (:cartaoCreditoId IS NULL OR l.cartaoCreditoId = :cartaoCreditoId)
+              AND l.dataVencimento BETWEEN :dataInicio AND :dataFim
+              AND NOT EXISTS (
+                  SELECT 1 FROM RecebimentoReceita r
+                  WHERE r.lancamento.id = l.id AND r.conta.id = :contaId
+              )
+            GROUP BY c.id, c.nome, s.id, s.nome
+            """)
+    List<CategoriaSubcategoriaResumoProjection> agruparSaldoRestanteReceitasParciaisSemRecebimentoNaConta(
             @Param("contaId") Long contaId,
             @Param("cartaoCreditoId") Long cartaoCreditoId,
             @Param("dataInicio") LocalDate dataInicio,

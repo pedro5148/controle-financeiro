@@ -185,6 +185,11 @@ public class LancamentoService {
                     "Movimentações de pagamento de fatura não podem ser editadas diretamente. Caso necessário, estorne o pagamento nos detalhes da fatura.");
         }
 
+        if (existente.possuiRecebimentosRegistrados() && dto.cartaoCreditoId() != null) {
+            throw new RegraNegocioException(
+                    "Não é possível converter para cartão de crédito uma receita que possui recebimentos registrados.");
+        }
+
         LancamentoStrategy strategyOrigem = lancamentoStrategies.stream()
                 .filter(s -> s.isApplicable(existente))
                 .findFirst()
@@ -251,6 +256,11 @@ public class LancamentoService {
 
         if (lancamento.getStatus() == StatusLancamento.EFETIVADO) {
             throw new RegraNegocioException("Este lançamento já se encontra efetivado.");
+        }
+
+        if (lancamento.possuiRecebimentosRegistrados()) {
+            throw new RegraNegocioException(
+                    "Esta receita possui recebimentos parciais registrados. Utilize a operação de recebimento para quitar o saldo restante.");
         }
 
         if (dto != null) {
@@ -323,6 +333,11 @@ public class LancamentoService {
 
         if (lancamento.getStatus() == StatusLancamento.PENDENTE) {
             throw new RegraNegocioException("Este lançamento já se encontra pendente.");
+        }
+
+        if (lancamento.possuiRecebimentosRegistrados()) {
+            throw new RegraNegocioException(
+                    "Esta receita possui recebimentos registrados. Para reabri-la ou desfazer valores, estorne os recebimentos individuais.");
         }
 
         BigDecimal valor = lancamento.getValor();

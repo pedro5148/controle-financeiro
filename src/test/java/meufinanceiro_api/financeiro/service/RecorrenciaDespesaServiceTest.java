@@ -983,7 +983,9 @@ class RecorrenciaDespesaServiceTest {
                     e.getCartaoCreditoId(),
                     e.getFaturaId(),
                     e.getPagamentoFaturaId(),
-                    e.getDocumentoFiscalId()
+                    e.getDocumentoFiscalId(),
+                    e.getValorRecebidoExibicao(),
+                    e.getSaldoRestante()
             );
         });
 

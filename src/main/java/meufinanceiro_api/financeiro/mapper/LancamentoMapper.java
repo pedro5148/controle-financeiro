@@ -27,9 +27,13 @@ public interface LancamentoMapper {
     @Mapping(target = "competenciaMensal", ignore = true)
     @Mapping(target = "faturaId", ignore = true)
     @Mapping(target = "pagamentoFaturaId", ignore = true)
+    @Mapping(target = "valorRecebido", ignore = true)
+    @Mapping(target = "versao", ignore = true)
     Lancamento toEntity(LancamentoRequestDTO dto);
 
     @Mapping(target = "categoria", qualifiedByName = "semSubcategorias")
+    @Mapping(target = "valorRecebido", expression = "java(entity.getValorRecebidoExibicao())")
+    @Mapping(target = "saldoRestante", expression = "java(entity.getSaldoRestante())")
     LancamentoResponseDTO toResponseDTO(Lancamento entity);
 
     @Mapping(target = "id", ignore = true)
@@ -45,5 +49,7 @@ public interface LancamentoMapper {
     @Mapping(target = "competenciaMensal", ignore = true)
     @Mapping(target = "faturaId", ignore = true)
     @Mapping(target = "pagamentoFaturaId", ignore = true)
+    @Mapping(target = "valorRecebido", ignore = true)
+    @Mapping(target = "versao", ignore = true)
     void atualizarEntidade(LancamentoUpdateDTO dto, @MappingTarget Lancamento entidade);
 }

@@ -10,6 +10,7 @@ import meufinanceiro_api.financeiro.enums.TipoRecorrencia;
 import meufinanceiro_api.financeiro.exception.GlobalExceptionHandler;
 import meufinanceiro_api.financeiro.exception.RegraNegocioException;
 import meufinanceiro_api.financeiro.service.LancamentoService;
+import meufinanceiro_api.financeiro.service.RecebimentoReceitaService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -37,7 +38,7 @@ class LancamentoControllerAtualizarValorTest {
     @BeforeEach
     void setUp() {
         lancamentoService = mock(LancamentoService.class);
-        LancamentoController controller = new LancamentoController(lancamentoService);
+        LancamentoController controller = new LancamentoController(lancamentoService, mock(RecebimentoReceitaService.class));
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
@@ -65,6 +66,8 @@ class LancamentoControllerAtualizarValorTest {
                 TipoRecorrencia.NENHUMA,
                 1,
                 1,
+                null,
+                null,
                 null,
                 null,
                 null,

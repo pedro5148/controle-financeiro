@@ -43,6 +43,10 @@ public record LancamentoResponseDTO(
         Long pagamentoFaturaId,
 
         // Soft Link com Módulo Fiscal
-        Long documentoFiscalId
+        Long documentoFiscalId,
+
+        // Controle de Recebimentos Parciais (apenas RECEITA)
+        BigDecimal valorRecebido,
+        BigDecimal saldoRestante
 ) {
 }

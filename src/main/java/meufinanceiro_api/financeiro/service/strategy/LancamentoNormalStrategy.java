@@ -2,6 +2,7 @@ package meufinanceiro_api.financeiro.service.strategy;
 
 import meufinanceiro_api.financeiro.domain.Conta;
 import meufinanceiro_api.financeiro.domain.Lancamento;
+import meufinanceiro_api.financeiro.domain.RecebimentoReceita;
 import meufinanceiro_api.financeiro.dto.LancamentoRequestDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoResponseDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoUpdateDTO;
@@ -14,14 +15,17 @@ import meufinanceiro_api.financeiro.mapper.LancamentoMapper;
 import meufinanceiro_api.financeiro.repository.CategoriaRepository;
 import meufinanceiro_api.financeiro.repository.ContaRepository;
 import meufinanceiro_api.financeiro.repository.LancamentoRepository;
+import meufinanceiro_api.financeiro.repository.RecebimentoReceitaRepository;
 import meufinanceiro_api.financeiro.repository.SubcategoriaRepository;
 import meufinanceiro_api.financeiro.service.LancamentoAjusteCalculator;
 import meufinanceiro_api.financeiro.service.RecorrenciaDespesaService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -30,6 +34,7 @@ import java.util.Objects;
 public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
 
     private final RecorrenciaDespesaService recorrenciaDespesaService;
+    private final RecebimentoReceitaRepository recebimentoReceitaRepository;
 
     public LancamentoNormalStrategy(LancamentoRepository repository,
             ContaRepository contaRepository,
@@ -37,9 +42,21 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
             SubcategoriaRepository subcategoriaRepository,
             LancamentoMapper mapper,
             RecorrenciaDespesaService recorrenciaDespesaService) {
+        this(repository, contaRepository, categoriaRepository, subcategoriaRepository, mapper, recorrenciaDespesaService, null);
+    }
+
+    @Autowired
+    public LancamentoNormalStrategy(LancamentoRepository repository,
+            ContaRepository contaRepository,
+            CategoriaRepository categoriaRepository,
+            SubcategoriaRepository subcategoriaRepository,
+            LancamentoMapper mapper,
+            RecorrenciaDespesaService recorrenciaDespesaService,
+            RecebimentoReceitaRepository recebimentoReceitaRepository) {
         super(repository, contaRepository, categoriaRepository, subcategoriaRepository, mapper);
         this.recorrenciaDespesaService = Objects.requireNonNull(
                 recorrenciaDespesaService, "recorrenciaDespesaService é obrigatório");
+        this.recebimentoReceitaRepository = recebimentoReceitaRepository;
     }
 
     @Override
@@ -189,6 +206,10 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
             }
         }
 
+        if (lancamentoExistente.possuiRecebimentosRegistrados()) {
+            return atualizarReceitaComRecebimentos(lancamentoExistente, dto, atualizarPendentesDoGrupo);
+        }
+
         StatusLancamento statusAnterior = lancamentoExistente.getStatus();
         TipoLancamento tipoAnterior = lancamentoExistente.getTipo();
         BigDecimal valorAnterior = lancamentoExistente.getValor();
@@ -237,6 +258,22 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
     @Override
     @Transactional
     public LancamentoResponseDTO atualizarValor(Lancamento lancamentoExistente, BigDecimal novoValor) {
+        if (lancamentoExistente.possuiRecebimentosRegistrados()) {
+            BigDecimal valorRecebido = lancamentoExistente.getValorRecebidoSeguro();
+            LancamentoAjusteCalculator.aplicarAtualizacaoExclusivaValor(lancamentoExistente, novoValor);
+
+            if (lancamentoExistente.getValor().compareTo(valorRecebido) < 0) {
+                throw new RegraNegocioException(String.format(
+                        "O valor previsto da receita (R$ %s) não pode ser menor que o total já recebido (R$ %s). Estorne os recebimentos antes de reduzir o valor.",
+                        lancamentoExistente.getValor(), valorRecebido));
+            }
+
+            ajustarStatusConformeValorRecebido(lancamentoExistente);
+            Lancamento salvo = repository.save(lancamentoExistente);
+            repository.flush();
+            return mapper.toResponseDTO(salvo);
+        }
+
         BigDecimal valorAnterior = lancamentoExistente.getValor();
 
         LancamentoAjusteCalculator.aplicarAtualizacaoExclusivaValor(lancamentoExistente, novoValor);
@@ -338,6 +375,83 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
 
     @Override
     protected void posProcessarAtualizacao(Lancamento salvo, LancamentoUpdateDTO dto) {
+    }
+
+    private LancamentoResponseDTO atualizarReceitaComRecebimentos(
+            Lancamento lancamentoExistente,
+            LancamentoUpdateDTO dto,
+            boolean atualizarPendentesDoGrupo) {
+        if (dto.tipo() != TipoLancamento.RECEITA) {
+            throw new RegraNegocioException(
+                    "Não é possível alterar o tipo de uma receita que possui recebimentos registrados.");
+        }
+
+        StatusLancamento statusAnterior = lancamentoExistente.getStatus();
+        LocalDate dataEfetivacaoAnterior = lancamentoExistente.getDataEfetivacao();
+        BigDecimal valorRecebido = lancamentoExistente.getValorRecebidoSeguro();
+
+        mapper.atualizarEntidade(dto, lancamentoExistente);
+        preencherEntidadesComunsAtualizacao(lancamentoExistente, dto);
+        preencherEntidadesEspecificasAtualizacao(lancamentoExistente, dto);
+
+        BigDecimal novoValor = lancamentoExistente.getValor();
+        if (novoValor.compareTo(valorRecebido) < 0) {
+            throw new RegraNegocioException(String.format(
+                    "O valor previsto da receita (R$ %s) não pode ser menor que o total já recebido (R$ %s). Estorne os recebimentos antes de reduzir o valor.",
+                    novoValor, valorRecebido));
+        }
+
+        int comparacao = novoValor.compareTo(valorRecebido);
+        if (comparacao > 0 && statusAnterior == StatusLancamento.PENDENTE && dto.status() == StatusLancamento.EFETIVADO) {
+            throw new RegraNegocioException(
+                    "O status de uma receita com recebimentos parciais é controlado automaticamente pelos recebimentos. Registre um recebimento para quitar o saldo restante.");
+        }
+        if (comparacao == 0 && statusAnterior == StatusLancamento.EFETIVADO && dto.status() == StatusLancamento.PENDENTE) {
+            throw new RegraNegocioException(
+                    "O status de uma receita quitada por recebimentos é controlado automaticamente. Estorne um recebimento para reabri-la.");
+        }
+
+        if (comparacao == 0) {
+            lancamentoExistente.setStatus(StatusLancamento.EFETIVADO);
+            lancamentoExistente.setDataEfetivacao(
+                    dataEfetivacaoAnterior != null ? dataEfetivacaoAnterior : obterDataUltimoRecebimento(lancamentoExistente.getId()));
+        } else {
+            lancamentoExistente.setStatus(StatusLancamento.PENDENTE);
+            lancamentoExistente.setDataEfetivacao(null);
+        }
+
+        Lancamento salvo = repository.save(lancamentoExistente);
+        repository.flush();
+
+        if (atualizarPendentesDoGrupo && salvo.getGrupoParcelamentoId() != null) {
+            atualizarDemaisParcelasPendentesDoGrupo(salvo, dto);
+        }
+
+        posProcessarAtualizacao(salvo, dto);
+        return mapper.toResponseDTO(salvo);
+    }
+
+    private void ajustarStatusConformeValorRecebido(Lancamento lancamento) {
+        int comparacao = lancamento.getValor().compareTo(lancamento.getValorRecebidoSeguro());
+        if (comparacao == 0) {
+            lancamento.setStatus(StatusLancamento.EFETIVADO);
+            if (lancamento.getDataEfetivacao() == null) {
+                lancamento.setDataEfetivacao(obterDataUltimoRecebimento(lancamento.getId()));
+            }
+        } else {
+            lancamento.setStatus(StatusLancamento.PENDENTE);
+            lancamento.setDataEfetivacao(null);
+        }
+    }
+
+    @Override
+    protected LocalDate obterDataUltimoRecebimento(Long lancamentoId) {
+        if (recebimentoReceitaRepository != null && lancamentoId != null) {
+            return recebimentoReceitaRepository.findFirstByLancamentoIdOrderByDataRecebimentoDescIdDesc(lancamentoId)
+                    .map(RecebimentoReceita::getDataRecebimento)
+                    .orElse(LocalDate.now());
+        }
+        return LocalDate.now();
     }
 
     @Override

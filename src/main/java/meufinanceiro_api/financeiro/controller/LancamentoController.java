@@ -10,10 +10,14 @@ import meufinanceiro_api.financeiro.dto.LancamentoRequestDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoResponseDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoSugestaoDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoUpdateDTO;
+import meufinanceiro_api.financeiro.dto.RecebimentoReceitaOperacaoResponseDTO;
+import meufinanceiro_api.financeiro.dto.RecebimentoReceitaRequestDTO;
+import meufinanceiro_api.financeiro.dto.RecebimentoReceitaResponseDTO;
 import meufinanceiro_api.financeiro.dto.ResumoMensalResponseDTO;
 import meufinanceiro_api.financeiro.enums.StatusLancamento;
 import meufinanceiro_api.financeiro.enums.TipoLancamento;
 import meufinanceiro_api.financeiro.service.LancamentoService;
+import meufinanceiro_api.financeiro.service.RecebimentoReceitaService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -33,6 +37,7 @@ import java.util.List;
 public class LancamentoController {
 
     private final LancamentoService lancamentoService;
+    private final RecebimentoReceitaService recebimentoReceitaService;
 
     @Operation(summary = "Listar lançamentos", description = "Retorna uma página de lançamentos ordenada por data de lançamento decrescente, permitindo filtros combinados.")
     @GetMapping
@@ -116,6 +121,29 @@ public class LancamentoController {
     @PatchMapping("/{id}/pendente")
     public ResponseEntity<LancamentoResponseDTO> marcarComoPendente(@PathVariable Long id) {
         return ResponseEntity.ok(lancamentoService.marcarComoPendente(id));
+    }
+
+    @Operation(summary = "Registrar recebimento parcial, quitação ou recebimento com excedente autorizado de receita", description = "Registra um recebimento para um lançamento do tipo RECEITA, creditando somente o valor recebido na conta de destino, preservando o valor total previsto (ou aumentando-o automaticamente pelo excedente quando ajustarValorPrevisto=true) e efetivando a receita automaticamente quando o saldo restante chegar a zero.")
+    @PostMapping("/{id}/recebimentos")
+    public ResponseEntity<RecebimentoReceitaOperacaoResponseDTO> registrarRecebimento(
+            @PathVariable Long id,
+            @Valid @RequestBody RecebimentoReceitaRequestDTO dto) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(recebimentoReceitaService.registrarRecebimento(id, dto));
+    }
+
+    @Operation(summary = "Listar histórico de recebimentos da receita", description = "Retorna todos os recebimentos registrados para um lançamento do tipo RECEITA, ordenados por data de recebimento decrescente.")
+    @GetMapping("/{id}/recebimentos")
+    public ResponseEntity<List<RecebimentoReceitaResponseDTO>> listarRecebimentos(@PathVariable Long id) {
+        return ResponseEntity.ok(recebimentoReceitaService.listarRecebimentos(id));
+    }
+
+    @Operation(summary = "Estornar recebimento da receita", description = "Estorna um recebimento específico de uma receita, debitando o valor na conta de destino original e retornando a receita para PENDENTE caso estivesse efetivada.")
+    @DeleteMapping("/{id}/recebimentos/{recebimentoId}")
+    public ResponseEntity<LancamentoResponseDTO> estornarRecebimento(
+            @PathVariable Long id,
+            @PathVariable Long recebimentoId) {
+        return ResponseEntity.ok(recebimentoReceitaService.estornarRecebimento(id, recebimentoId));
     }
 
     @Operation(summary = "Excluir lançamento", description = "Remove fisicamente o lançamento e reverte seu impacto financeiro no saldo da conta caso estivesse efetivado. Se excluirPendentesDoGrupo=true em um lançamento parcelado, exclui também todas as demais parcelas pendentes do mesmo grupo. Se excluirProximos=true, exclui a parcela selecionada e as posteriores do mesmo grupo pela numeração das parcelas, preservando as anteriores. A operação é atômica e respeita as restrições das faturas. Os dois parâmetros não podem ser usados juntos.")

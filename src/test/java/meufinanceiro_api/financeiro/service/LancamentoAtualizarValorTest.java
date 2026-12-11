@@ -207,7 +207,9 @@ class LancamentoAtualizarValorTest {
                     entity.getCartaoCreditoId(),
                     entity.getFaturaId(),
                     entity.getPagamentoFaturaId(),
-                    entity.getDocumentoFiscalId()
+                    entity.getDocumentoFiscalId(),
+                    entity.getValorRecebidoExibicao(),
+                    entity.getSaldoRestante()
             );
         });
     }

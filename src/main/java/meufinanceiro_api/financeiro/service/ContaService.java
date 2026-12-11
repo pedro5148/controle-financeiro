@@ -1,7 +1,6 @@
 package meufinanceiro_api.financeiro.service;
 
 import jakarta.persistence.EntityNotFoundException;
-import lombok.RequiredArgsConstructor;
 import meufinanceiro_api.faturamento.repository.CartaoCreditoRepository;
 import meufinanceiro_api.faturamento.repository.FaturaRepository;
 import meufinanceiro_api.faturamento.repository.PagamentoFaturaRepository;
@@ -22,7 +21,9 @@ import meufinanceiro_api.financeiro.exception.RegraNegocioException;
 import meufinanceiro_api.financeiro.mapper.ContaMapper;
 import meufinanceiro_api.financeiro.repository.ContaRepository;
 import meufinanceiro_api.financeiro.repository.LancamentoRepository;
+import meufinanceiro_api.financeiro.repository.RecebimentoReceitaRepository;
 import meufinanceiro_api.financeiro.repository.SubcategoriaRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,7 +34,6 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class ContaService {
 
     private static final String DESCRICAO_PADRAO_AJUSTE = "Reajuste de saldo";
@@ -44,8 +44,44 @@ public class ContaService {
     private final CartaoCreditoRepository cartaoCreditoRepository;
     private final FaturaRepository faturaRepository;
     private final PagamentoFaturaRepository pagamentoFaturaRepository;
+    private final RecebimentoReceitaRepository recebimentoReceitaRepository;
     private final CategoriaService categoriaService;
     private final SubcategoriaRepository subcategoriaRepository;
+
+    public ContaService(
+            ContaRepository contaRepository,
+            ContaMapper contaMapper,
+            LancamentoRepository lancamentoRepository,
+            CartaoCreditoRepository cartaoCreditoRepository,
+            FaturaRepository faturaRepository,
+            PagamentoFaturaRepository pagamentoFaturaRepository,
+            CategoriaService categoriaService,
+            SubcategoriaRepository subcategoriaRepository) {
+        this(contaRepository, contaMapper, lancamentoRepository, cartaoCreditoRepository,
+                faturaRepository, pagamentoFaturaRepository, null, categoriaService, subcategoriaRepository);
+    }
+
+    @Autowired
+    public ContaService(
+            ContaRepository contaRepository,
+            ContaMapper contaMapper,
+            LancamentoRepository lancamentoRepository,
+            CartaoCreditoRepository cartaoCreditoRepository,
+            FaturaRepository faturaRepository,
+            PagamentoFaturaRepository pagamentoFaturaRepository,
+            RecebimentoReceitaRepository recebimentoReceitaRepository,
+            CategoriaService categoriaService,
+            SubcategoriaRepository subcategoriaRepository) {
+        this.contaRepository = contaRepository;
+        this.contaMapper = contaMapper;
+        this.lancamentoRepository = lancamentoRepository;
+        this.cartaoCreditoRepository = cartaoCreditoRepository;
+        this.faturaRepository = faturaRepository;
+        this.pagamentoFaturaRepository = pagamentoFaturaRepository;
+        this.recebimentoReceitaRepository = recebimentoReceitaRepository;
+        this.categoriaService = categoriaService;
+        this.subcategoriaRepository = subcategoriaRepository;
+    }
 
     @Transactional(readOnly = true)
     public List<ContaResponseDTO> listarTodasAsContas(Boolean apenasAtivas) {
@@ -123,10 +159,14 @@ public class ContaService {
 
     private BigDecimal calcularImpactoEfetivadoAPartirDe(LocalDate dataCorte, Long contaId) {
         BigDecimal entradas = lancamentoRepository.somarEntradasEfetivadasAPartirDe(dataCorte, contaId);
+        BigDecimal recebimentosParciais = recebimentoReceitaRepository != null
+                ? recebimentoReceitaRepository.somarRecebimentosAPartirDe(dataCorte, contaId)
+                : BigDecimal.ZERO;
         BigDecimal saidas = lancamentoRepository.somarSaidasEfetivadasAPartirDe(dataCorte, contaId);
         BigDecimal pagamentosFatura = pagamentoFaturaRepository.somarPagamentosAPartirDe(dataCorte, contaId);
 
         return (entradas != null ? entradas : BigDecimal.ZERO)
+                .add(recebimentosParciais != null ? recebimentosParciais : BigDecimal.ZERO)
                 .subtract(saidas != null ? saidas : BigDecimal.ZERO)
                 .subtract(pagamentosFatura != null ? pagamentosFatura : BigDecimal.ZERO);
     }
@@ -259,11 +299,15 @@ public class ContaService {
     private BigDecimal calcularSaldoRealDaConta(Long contaId, BigDecimal saldoInicial) {
         BigDecimal base = saldoInicial != null ? saldoInicial : BigDecimal.ZERO;
         BigDecimal entradas = lancamentoRepository.somarEntradasEfetivadasPorConta(contaId);
+        BigDecimal recebimentosParciais = recebimentoReceitaRepository != null
+                ? recebimentoReceitaRepository.somarTotalRecebidoPorConta(contaId)
+                : BigDecimal.ZERO;
         BigDecimal saidas = lancamentoRepository.somarSaidasEfetivadasPorConta(contaId);
         BigDecimal pagamentosFatura = pagamentoFaturaRepository.somarTotalPagoPorConta(contaId);
 
         return base
                 .add(entradas != null ? entradas : BigDecimal.ZERO)
+                .add(recebimentosParciais != null ? recebimentosParciais : BigDecimal.ZERO)
                 .subtract(saidas != null ? saidas : BigDecimal.ZERO)
                 .subtract(pagamentosFatura != null ? pagamentosFatura : BigDecimal.ZERO);
     }
@@ -321,6 +365,10 @@ public class ContaService {
 
         if (pagamentoFaturaRepository.existsByContaId(id)) {
             throw new RegraNegocioException("Não é possível excluir a conta, pois existem pagamentos de faturas vinculados a ela.");
+        }
+
+        if (recebimentoReceitaRepository != null && recebimentoReceitaRepository.existsByContaId(id)) {
+            throw new RegraNegocioException("Não é possível excluir a conta, pois existem recebimentos de receitas vinculados a ela.");
         }
 
         // Regra de Negócio

@@ -9,6 +9,7 @@ import meufinanceiro_api.financeiro.enums.StatusLancamento;
 import meufinanceiro_api.financeiro.enums.TipoLancamento;
 import meufinanceiro_api.financeiro.exception.RegraNegocioException;
 import meufinanceiro_api.financeiro.repository.LancamentoRepository;
+import meufinanceiro_api.financeiro.repository.RecebimentoReceitaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +30,7 @@ public class RelatorioService {
     private static final BigDecimal CEM = BigDecimal.valueOf(100);
 
     private final LancamentoRepository lancamentoRepository;
+    private final RecebimentoReceitaRepository recebimentoReceitaRepository;
 
     @Transactional(readOnly = true)
     public RelatorioPorCategoriaResponseDTO gerarRelatorioPorCategoria(
@@ -56,7 +58,7 @@ public class RelatorioService {
         LocalDate dataInicio = competencia.atDay(1);
         LocalDate dataFim = competencia.atEndOfMonth();
 
-        List<CategoriaSubcategoriaResumoProjection> linhas = lancamentoRepository.agruparPorCategoriaESubcategoria(
+        List<CategoriaSubcategoriaResumoProjection> linhas = buscarResumoAgrupado(
                 tipoFiltro,
                 status,
                 contaId,
@@ -143,6 +145,64 @@ public class RelatorioService {
                 quantidadeTotalLancamentos,
                 categorias
         );
+    }
+
+    private List<CategoriaSubcategoriaResumoProjection> buscarResumoAgrupado(
+            TipoLancamento tipo,
+            StatusLancamento status,
+            Long contaId,
+            Long cartaoCreditoId,
+            LocalDate dataInicio,
+            LocalDate dataFim) {
+        if (tipo != TipoLancamento.RECEITA) {
+            return lancamentoRepository.agruparPorCategoriaESubcategoria(
+                    tipo, status, contaId, cartaoCreditoId, dataInicio, dataFim);
+        }
+        if (status == StatusLancamento.PENDENTE) {
+            return lancamentoRepository.agruparReceitasPendentesPorCategoriaESubcategoria(
+                    contaId, cartaoCreditoId, dataInicio, dataFim);
+        }
+        if (status == StatusLancamento.EFETIVADO) {
+            List<CategoriaSubcategoriaResumoProjection> combinadas = new ArrayList<>();
+            combinadas.addAll(lancamentoRepository.agruparReceitasSemRecebimentosParciaisPorCategoriaESubcategoria(
+                    StatusLancamento.EFETIVADO, contaId, cartaoCreditoId, dataInicio, dataFim));
+            combinadas.addAll(recebimentoReceitaRepository.agruparRecebimentosPorCategoriaESubcategoria(
+                    contaId, cartaoCreditoId, dataInicio, dataFim));
+            return mesclarProjecoes(combinadas);
+        }
+        if (contaId == null) {
+            return lancamentoRepository.agruparTodasReceitasSemFiltroContaPorCategoriaESubcategoria(
+                    cartaoCreditoId, dataInicio, dataFim);
+        }
+
+        List<CategoriaSubcategoriaResumoProjection> combinadas = new ArrayList<>();
+        combinadas.addAll(lancamentoRepository.agruparReceitasSemRecebimentosParciaisPorCategoriaESubcategoria(
+                null, contaId, cartaoCreditoId, dataInicio, dataFim));
+        combinadas.addAll(recebimentoReceitaRepository.agruparRecebimentosPorCategoriaESubcategoria(
+                contaId, cartaoCreditoId, dataInicio, dataFim));
+        combinadas.addAll(lancamentoRepository.agruparSaldoRestanteReceitasParciaisComRecebimentoNaConta(
+                contaId, cartaoCreditoId, dataInicio, dataFim));
+        combinadas.addAll(lancamentoRepository.agruparSaldoRestanteReceitasParciaisSemRecebimentoNaConta(
+                contaId, cartaoCreditoId, dataInicio, dataFim));
+        return mesclarProjecoes(combinadas);
+    }
+
+    private List<CategoriaSubcategoriaResumoProjection> mesclarProjecoes(List<CategoriaSubcategoriaResumoProjection> linhas) {
+        Map<String, CategoriaSubcategoriaResumoProjection> agrupadas = new LinkedHashMap<>();
+        for (CategoriaSubcategoriaResumoProjection linha : linhas) {
+            String chave = linha.categoriaId() + ":" + linha.subcategoriaId();
+            agrupadas.merge(chave, linha, (atual, nova) -> new CategoriaSubcategoriaResumoProjection(
+                    atual.categoriaId(),
+                    atual.categoriaNome(),
+                    atual.subcategoriaId(),
+                    atual.subcategoriaNome(),
+                    (atual.valorTotal() != null ? atual.valorTotal() : BigDecimal.ZERO)
+                            .add(nova.valorTotal() != null ? nova.valorTotal() : BigDecimal.ZERO),
+                    (atual.quantidadeLancamentos() != null ? atual.quantidadeLancamentos() : 0L)
+                            + (nova.quantidadeLancamentos() != null ? nova.quantidadeLancamentos() : 0L)
+            ));
+        }
+        return new ArrayList<>(agrupadas.values());
     }
 
     private BigDecimal calcularPercentual(BigDecimal parte, BigDecimal total) {

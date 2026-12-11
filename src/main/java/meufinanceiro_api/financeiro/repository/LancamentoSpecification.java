@@ -1,7 +1,10 @@
 package meufinanceiro_api.financeiro.repository;
 
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import meufinanceiro_api.financeiro.domain.Lancamento;
+import meufinanceiro_api.financeiro.domain.RecebimentoReceita;
 import meufinanceiro_api.financeiro.enums.StatusLancamento;
 import meufinanceiro_api.financeiro.enums.TipoLancamento;
 import meufinanceiro_api.financeiro.exception.RegraNegocioException;
@@ -47,7 +50,17 @@ public class LancamentoSpecification {
             }
 
             if (contaId != null) {
-                predicates.add(cb.equal(root.get("conta").get("id"), contaId));
+                Subquery<Long> recebimentoSubquery = query.subquery(Long.class);
+                Root<RecebimentoReceita> recebimentoRoot = recebimentoSubquery.from(RecebimentoReceita.class);
+                recebimentoSubquery.select(cb.literal(1L))
+                        .where(
+                                cb.equal(recebimentoRoot.get("lancamento"), root),
+                                cb.equal(recebimentoRoot.get("conta").get("id"), contaId)
+                        );
+                predicates.add(cb.or(
+                        cb.equal(root.get("conta").get("id"), contaId),
+                        cb.exists(recebimentoSubquery)
+                ));
             }
 
             if (categoriaId != null) {

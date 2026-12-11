@@ -81,6 +81,11 @@ public abstract class AbstractLancamentoStrategy implements LancamentoStrategy{
     @Override
     @Transactional
     public void excluir(Lancamento lancamento, boolean excluirPendentesDoGrupo) {
+        if (lancamento.possuiRecebimentosRegistrados()) {
+            throw new RegraNegocioException(
+                    "Não é possível excluir uma receita que possui recebimentos registrados. Estorne os recebimentos antes de excluir o lançamento.");
+        }
+
         // 1: Reverte o impacto financeiro (devolve saldo na conta ou subtrai valor da fatura aberta)
         reverterImpactoFinanceiro(lancamento);
 
@@ -104,6 +109,22 @@ public abstract class AbstractLancamentoStrategy implements LancamentoStrategy{
         );
         if (!pendentesDoGrupo.isEmpty()) {
             for (Lancamento pendente : pendentesDoGrupo) {
+                if (pendente.possuiRecebimentosRegistrados()) {
+                    if (lancamentoAlvo.getTipo() != TipoLancamento.RECEITA) {
+                        throw new RegraNegocioException(
+                                "Não é possível alterar o tipo do grupo pois existe parcela de receita com recebimentos registrados.");
+                    }
+                    if (lancamentoAlvo.getCartaoCreditoId() != null) {
+                        throw new RegraNegocioException(
+                                "Não é possível converter o grupo para cartão de crédito pois existe parcela de receita com recebimentos registrados.");
+                    }
+                    if (lancamentoAlvo.getValor().compareTo(pendente.getValorRecebidoSeguro()) < 0) {
+                        throw new RegraNegocioException(String.format(
+                                "Não é possível reduzir o valor do grupo para R$ %s pois existe parcela com R$ %s já recebidos. Estorne os recebimentos antes de reduzir o valor.",
+                                lancamentoAlvo.getValor(), pendente.getValorRecebidoSeguro()));
+                    }
+                }
+
                 pendente.setTipo(lancamentoAlvo.getTipo());
                 pendente.setDescricao(lancamentoAlvo.getDescricao());
                 pendente.setValor(lancamentoAlvo.getValor());
@@ -116,9 +137,23 @@ public abstract class AbstractLancamentoStrategy implements LancamentoStrategy{
                 pendente.setSubcategoria(lancamentoAlvo.getSubcategoria());
                 pendente.setObservacoes(lancamentoAlvo.getObservacoes());
                 pendente.setDocumentoFiscalId(lancamentoAlvo.getDocumentoFiscalId());
+
+                if (pendente.possuiRecebimentosRegistrados()) {
+                    if (pendente.getValor().compareTo(pendente.getValorRecebidoSeguro()) == 0) {
+                        pendente.setStatus(StatusLancamento.EFETIVADO);
+                        pendente.setDataEfetivacao(obterDataUltimoRecebimento(pendente.getId()));
+                    } else {
+                        pendente.setStatus(StatusLancamento.PENDENTE);
+                        pendente.setDataEfetivacao(null);
+                    }
+                }
             }
             repository.saveAll(pendentesDoGrupo);
         }
+    }
+
+    protected LocalDate obterDataUltimoRecebimento(Long lancamentoId) {
+        return LocalDate.now();
     }
 
     protected void excluirDemaisParcelasPendentesDoGrupo(Lancamento lancamentoAlvo) {
@@ -129,6 +164,10 @@ public abstract class AbstractLancamentoStrategy implements LancamentoStrategy{
         );
         if (!pendentesDoGrupo.isEmpty()) {
             for (Lancamento pendente : pendentesDoGrupo) {
+                if (pendente.possuiRecebimentosRegistrados()) {
+                    throw new RegraNegocioException(
+                            "Não é possível excluir o grupo pois existe parcela de receita com recebimentos registrados. Estorne os recebimentos antes de excluir.");
+                }
                 reverterImpactoFinanceiro(pendente);
             }
             repository.deleteAll(pendentesDoGrupo);
