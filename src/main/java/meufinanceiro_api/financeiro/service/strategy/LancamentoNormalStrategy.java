@@ -18,7 +18,7 @@ import meufinanceiro_api.financeiro.repository.LancamentoRepository;
 import meufinanceiro_api.financeiro.repository.RecebimentoReceitaRepository;
 import meufinanceiro_api.financeiro.repository.SubcategoriaRepository;
 import meufinanceiro_api.financeiro.service.LancamentoAjusteCalculator;
-import meufinanceiro_api.financeiro.service.RecorrenciaDespesaService;
+import meufinanceiro_api.financeiro.service.RecorrenciaService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +33,7 @@ import java.util.Objects;
 @Service
 public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
 
-    private final RecorrenciaDespesaService recorrenciaDespesaService;
+    private final RecorrenciaService recorrenciaService;
     private final RecebimentoReceitaRepository recebimentoReceitaRepository;
 
     public LancamentoNormalStrategy(LancamentoRepository repository,
@@ -41,8 +41,8 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
             CategoriaRepository categoriaRepository,
             SubcategoriaRepository subcategoriaRepository,
             LancamentoMapper mapper,
-            RecorrenciaDespesaService recorrenciaDespesaService) {
-        this(repository, contaRepository, categoriaRepository, subcategoriaRepository, mapper, recorrenciaDespesaService, null);
+            RecorrenciaService recorrenciaService) {
+        this(repository, contaRepository, categoriaRepository, subcategoriaRepository, mapper, recorrenciaService, null);
     }
 
     @Autowired
@@ -51,11 +51,11 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
             CategoriaRepository categoriaRepository,
             SubcategoriaRepository subcategoriaRepository,
             LancamentoMapper mapper,
-            RecorrenciaDespesaService recorrenciaDespesaService,
+            RecorrenciaService recorrenciaService,
             RecebimentoReceitaRepository recebimentoReceitaRepository) {
         super(repository, contaRepository, categoriaRepository, subcategoriaRepository, mapper);
-        this.recorrenciaDespesaService = Objects.requireNonNull(
-                recorrenciaDespesaService, "recorrenciaDespesaService é obrigatório");
+        this.recorrenciaService = Objects.requireNonNull(
+                recorrenciaService, "recorrenciaService é obrigatório");
         this.recebimentoReceitaRepository = recebimentoReceitaRepository;
     }
 
@@ -153,7 +153,7 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
                 lancamentosSalvos.add(salvo);
             }
         } else if (lancamentoBase.getTipoRecorrencia() == TipoRecorrencia.FIXO_MENSAL) {
-            return recorrenciaDespesaService.criarApartirDeLancamento(lancamentoBase, dto);
+            return recorrenciaService.criarApartirDeLancamento(lancamentoBase, dto);
         } else {
             // Lançamento avulso (NENHUMA)
             lancamentoBase.setParcelaAtual(1);
@@ -198,11 +198,11 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
         if (lancamentoExistente.getTipoRecorrencia() == TipoRecorrencia.FIXO_MENSAL) {
             if (atualizarPendentesDoGrupo) {
                 throw new RegraNegocioException(
-                        "Para editar a partir de uma competência em uma despesa fixa mensal, utilize o endpoint de recorrências.");
+                        "Para editar a partir de uma competência em um lançamento fixo mensal, utilize o endpoint de recorrências.");
             }
-            if (dto.tipo() != TipoLancamento.DESPESA) {
+            if (dto.tipo() != lancamentoExistente.getTipo()) {
                 throw new RegraNegocioException(
-                        "Uma ocorrência de despesa fixa mensal deve permanecer do tipo DESPESA.");
+                        "Uma ocorrência de lançamento fixo mensal não pode ter seu tipo alterado.");
             }
         }
 
@@ -457,7 +457,7 @@ public class LancamentoNormalStrategy extends AbstractLancamentoStrategy {
     @Override
     protected void posProcessarExclusao(Lancamento lancamento) {
         if (lancamento.getRecorrenciaId() != null && lancamento.getCompetenciaMensal() != null) {
-            recorrenciaDespesaService.registrarExcecaoCompetencia(
+            recorrenciaService.registrarExcecaoCompetencia(
                     lancamento.getRecorrenciaId(),
                     lancamento.getCompetenciaMensal());
         }

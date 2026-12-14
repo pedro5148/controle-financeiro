@@ -5,17 +5,16 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import meufinanceiro_api.financeiro.enums.TipoLancamento;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
-public record RecorrenciaDespesaUpdateDTO(
+public record RecorrenciaRequestDTO(
 
-        @NotBlank(message = "A competência de início é obrigatória")
-        @Pattern(regexp = "^\\d{4}-(0[1-9]|1[0-2])$", message = "A competência de início deve estar no formato YYYY-MM")
-        String competenciaInicio,
+        TipoLancamento tipo,
 
         @NotBlank(message = "A descrição é obrigatória")
         @Size(min = 2, max = 100, message = "A descrição deve ter entre 2 e 100 caracteres")
@@ -36,13 +35,21 @@ public record RecorrenciaDespesaUpdateDTO(
 
         String observacoes,
 
-        @NotNull(message = "O dia de vencimento é obrigatório")
+        LocalDate dataLancamento,
+
+        @NotNull(message = "O primeiro vencimento é obrigatório")
+        LocalDate primeiroVencimento,
+
         @Min(value = 1, message = "O dia de vencimento deve estar entre 1 e 31")
         @Max(value = 31, message = "O dia de vencimento deve estar entre 1 e 31")
-        Integer diaVencimento
+        Integer diaVencimento,
+
+        Boolean primeiroLancamentoEfetivado,
+
+        LocalDate dataEfetivacaoInicial
 ) {
-    public RecorrenciaDespesaUpdateDTO {
-        competenciaInicio = (competenciaInicio != null) ? competenciaInicio.trim() : null;
+    public RecorrenciaRequestDTO {
+        tipo = (tipo != null) ? tipo : TipoLancamento.DESPESA;
         descricao = (descricao != null) ? descricao.trim().replaceAll("\\s+", " ") : null;
         observacoes = (observacoes == null || observacoes.isBlank())
                 ? null

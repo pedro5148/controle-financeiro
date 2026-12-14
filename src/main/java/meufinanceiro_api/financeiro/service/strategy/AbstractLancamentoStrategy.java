@@ -190,13 +190,13 @@ public abstract class AbstractLancamentoStrategy implements LancamentoStrategy{
             }
         } else if (dto.tipoRecorrencia() == TipoRecorrencia.FIXO_MENSAL) {
             if (dto.quantidadeParcelas() != null || dto.tipoValorParcelamento() != null) {
-                throw new RegraNegocioException("Despesas fixas mensais não podem informar quantidade de parcelas nem tipo de valor de parcelamento.");
+                throw new RegraNegocioException("Lançamentos fixos mensais não podem informar quantidade de parcelas nem tipo de valor de parcelamento.");
             }
-            if (dto.tipo() != TipoLancamento.DESPESA) {
-                throw new RegraNegocioException("Despesas fixas mensais são permitidas apenas para lançamentos do tipo DESPESA.");
+            if (dto.tipo() != TipoLancamento.DESPESA && dto.tipo() != TipoLancamento.RECEITA) {
+                throw new RegraNegocioException("Lançamentos fixos mensais são permitidos apenas para os tipos DESPESA e RECEITA.");
             }
             if (dto.cartaoCreditoId() != null) {
-                throw new RegraNegocioException("Despesas fixas mensais não são suportadas no cartão de crédito.");
+                throw new RegraNegocioException("Lançamentos fixos mensais não são suportados no cartão de crédito.");
             }
         } else {
             if (dto.quantidadeParcelas() != null || dto.tipoValorParcelamento() != null) {

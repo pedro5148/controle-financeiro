@@ -57,7 +57,7 @@ class LancamentoConversaoCartaoTest {
     private final CategoriaRepository categoriaRepository = mock(CategoriaRepository.class);
     private final SubcategoriaRepository subcategoriaRepository = mock(SubcategoriaRepository.class);
     private final LancamentoMapper lancamentoMapper = mock(LancamentoMapper.class);
-    private final RecorrenciaDespesaService recorrenciaDespesaService = mock(RecorrenciaDespesaService.class);
+    private final RecorrenciaService recorrenciaService = mock(RecorrenciaService.class);
 
     private final CartaoCreditoRepository cartaoCreditoRepository = mock(CartaoCreditoRepository.class);
     private final FaturaRepository faturaRepository = mock(FaturaRepository.class);
@@ -91,7 +91,7 @@ class LancamentoConversaoCartaoTest {
             categoriaRepository,
             subcategoriaRepository,
             lancamentoMapper,
-            recorrenciaDespesaService
+            recorrenciaService
     );
 
     private final LancamentoCreditoStrategy creditoStrategy = new LancamentoCreditoStrategy(

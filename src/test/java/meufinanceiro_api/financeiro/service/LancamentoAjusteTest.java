@@ -45,7 +45,7 @@ class LancamentoAjusteTest {
     private final SubcategoriaRepository subcategoriaRepository = mock(SubcategoriaRepository.class);
     private final LancamentoMapper lancamentoMapper = mock(LancamentoMapper.class);
 
-    private final RecorrenciaDespesaService recorrenciaDespesaService = mock(RecorrenciaDespesaService.class);
+    private final RecorrenciaService recorrenciaService = mock(RecorrenciaService.class);
 
     private final LancamentoNormalStrategy strategy = new LancamentoNormalStrategy(
             lancamentoRepository,
@@ -53,7 +53,7 @@ class LancamentoAjusteTest {
             categoriaRepository,
             subcategoriaRepository,
             lancamentoMapper,
-            recorrenciaDespesaService
+            recorrenciaService
     );
 
     private final LancamentoService service = new LancamentoService(

@@ -410,7 +410,7 @@ public class LancamentoService {
 
         if (excluirPendentesDoGrupo && existente.getTipoRecorrencia() == TipoRecorrencia.FIXO_MENSAL) {
             throw new RegraNegocioException(
-                    "Para cancelar ocorrências futuras de uma despesa fixa mensal, utilize o endpoint de encerramento da recorrência.");
+                    "Para cancelar ocorrências futuras de um lançamento fixo mensal, utilize o endpoint de encerramento da recorrência.");
         }
 
         LancamentoStrategy strategy = lancamentoStrategies.stream()

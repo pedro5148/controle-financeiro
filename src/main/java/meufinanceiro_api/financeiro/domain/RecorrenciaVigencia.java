@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "recorrencias_despesa_vigencias", uniqueConstraints = {
+@Table(name = "recorrencias_vigencias", uniqueConstraints = {
         @UniqueConstraint(
                 name = "uk_recorrencia_vigencia_competencia",
                 columnNames = {"recorrencia_id", "competencia_inicio"}
@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @NoArgsConstructor
 @AllArgsConstructor
-public class RecorrenciaDespesaVigencia {
+public class RecorrenciaVigencia {
 
     @EqualsAndHashCode.Include
     @Id

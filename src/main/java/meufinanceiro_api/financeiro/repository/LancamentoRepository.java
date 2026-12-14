@@ -59,8 +59,19 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
     Set<String> findCompetenciasByRecorrenciaId(@Param("recorrenciaId") Long recorrenciaId);
 
     @EntityGraph(attributePaths = { "conta", "categoria", "subcategoria" })
-    List<Lancamento> findByRecorrenciaIdAndStatusAndCompetenciaMensalGreaterThanEqualOrderByCompetenciaMensalAsc(
-            Long recorrenciaId, StatusLancamento status, String competenciaMensal);
+    @Query("""
+            SELECT l
+            FROM Lancamento l
+            WHERE l.recorrenciaId = :recorrenciaId
+              AND l.status = :status
+              AND l.competenciaMensal >= :competenciaMensal
+              AND COALESCE(l.valorRecebido, 0) = 0
+            ORDER BY l.competenciaMensal ASC
+            """)
+    List<Lancamento> findPendentesSemRecebimentosParaRecorrenciaAPartirDe(
+            @Param("recorrenciaId") Long recorrenciaId,
+            @Param("status") StatusLancamento status,
+            @Param("competenciaMensal") String competenciaMensal);
 
     @Modifying
     @Query(value = """
@@ -81,9 +92,10 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
                 observacoes,
                 tipo_recorrencia,
                 recorrencia_id,
-                competencia_mensal
+                competencia_mensal,
+                valor_recebido
             ) VALUES (
-                'DESPESA',
+                :tipo,
                 :descricao,
                 :valor,
                 :valor,
@@ -99,11 +111,13 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
                 CAST(:observacoes AS TEXT),
                 'FIXO_MENSAL',
                 :recorrenciaId,
-                :competenciaMensal
+                :competenciaMensal,
+                0.00
             )
             ON CONFLICT (recorrencia_id, competencia_mensal) DO NOTHING
             """, nativeQuery = true)
     int inserirOcorrenciaFixaSeNaoExistir(
+            @Param("tipo") String tipo,
             @Param("descricao") String descricao,
             @Param("valor") BigDecimal valor,
             @Param("contaId") Long contaId,

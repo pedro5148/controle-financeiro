@@ -89,7 +89,7 @@ class LancamentoAtualizarValorTest {
             pagamentoFaturaMapper
     );
 
-    private final RecorrenciaDespesaService recorrenciaDespesaService = mock(RecorrenciaDespesaService.class);
+    private final RecorrenciaService recorrenciaService = mock(RecorrenciaService.class);
 
     private final LancamentoNormalStrategy normalStrategy = new LancamentoNormalStrategy(
             lancamentoRepository,
@@ -97,7 +97,7 @@ class LancamentoAtualizarValorTest {
             categoriaRepository,
             subcategoriaRepository,
             lancamentoMapper,
-            recorrenciaDespesaService
+            recorrenciaService
     );
 
     private final LancamentoCreditoStrategy creditoStrategy = new LancamentoCreditoStrategy(

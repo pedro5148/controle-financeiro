@@ -4,17 +4,16 @@ import lombok.RequiredArgsConstructor;
 import meufinanceiro_api.financeiro.domain.Categoria;
 import meufinanceiro_api.financeiro.domain.Conta;
 import meufinanceiro_api.financeiro.domain.Lancamento;
-import meufinanceiro_api.financeiro.domain.RecorrenciaDespesa;
-import meufinanceiro_api.financeiro.domain.RecorrenciaDespesaVigencia;
+import meufinanceiro_api.financeiro.domain.Recorrencia;
+import meufinanceiro_api.financeiro.domain.RecorrenciaVigencia;
 import meufinanceiro_api.financeiro.domain.Subcategoria;
 import meufinanceiro_api.financeiro.enums.StatusLancamento;
 import meufinanceiro_api.financeiro.enums.TipoAjusteLancamento;
-import meufinanceiro_api.financeiro.enums.TipoLancamento;
 import meufinanceiro_api.financeiro.enums.TipoRecorrencia;
 import meufinanceiro_api.financeiro.repository.LancamentoRepository;
-import meufinanceiro_api.financeiro.repository.RecorrenciaDespesaExcecaoRepository;
-import meufinanceiro_api.financeiro.repository.RecorrenciaDespesaRepository;
-import meufinanceiro_api.financeiro.repository.RecorrenciaDespesaVigenciaRepository;
+import meufinanceiro_api.financeiro.repository.RecorrenciaExcecaoRepository;
+import meufinanceiro_api.financeiro.repository.RecorrenciaRepository;
+import meufinanceiro_api.financeiro.repository.RecorrenciaVigenciaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,13 +30,13 @@ import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
-public class RecorrenciaDespesaGeradorService {
+public class RecorrenciaGeradorService {
 
     public static final int JANELA_PLANEJAMENTO_MESES = 12;
 
-    private final RecorrenciaDespesaRepository recorrenciaRepository;
-    private final RecorrenciaDespesaVigenciaRepository vigenciaRepository;
-    private final RecorrenciaDespesaExcecaoRepository excecaoRepository;
+    private final RecorrenciaRepository recorrenciaRepository;
+    private final RecorrenciaVigenciaRepository vigenciaRepository;
+    private final RecorrenciaExcecaoRepository excecaoRepository;
     private final LancamentoRepository lancamentoRepository;
     private final Clock clock;
 
@@ -45,17 +44,17 @@ public class RecorrenciaDespesaGeradorService {
         return YearMonth.now(clock);
     }
 
-    public YearMonth calcularCompetenciaLimiteJanela(RecorrenciaDespesa regra) {
+    public YearMonth calcularCompetenciaLimiteJanela(Recorrencia regra) {
         YearMonth inicio = regra.getCompetenciaInicial();
         YearMonth competenciaAtual = YearMonth.now(clock);
         YearMonth referencia = competenciaAtual.isAfter(inicio) ? competenciaAtual : inicio;
         return referencia.plusMonths(JANELA_PLANEJAMENTO_MESES - 1L);
     }
 
-    public YearMonth calcularCompetenciaLimiteEfetivo(RecorrenciaDespesa regra) {
+    public YearMonth calcularCompetenciaLimiteEfetivo(Recorrencia regra) {
         YearMonth limiteJanela = calcularCompetenciaLimiteJanela(regra);
         if (regra.getCompetenciaEncerramento() != null) {
-            YearMonth ultimoPermitido = RecorrenciaDespesa
+            YearMonth ultimoPermitido = Recorrencia
                     .parseCompetencia(regra.getCompetenciaEncerramento())
                     .minusMonths(1);
             if (ultimoPermitido.isBefore(limiteJanela)) {
@@ -67,7 +66,7 @@ public class RecorrenciaDespesaGeradorService {
 
     @Transactional
     public List<Lancamento> gerarLancamentosIniciais(
-            RecorrenciaDespesa regra,
+            Recorrencia regra,
             LocalDate dataLancamentoInicial,
             StatusLancamento statusInicial,
             LocalDate dataEfetivacaoInicial,
@@ -142,7 +141,7 @@ public class RecorrenciaDespesaGeradorService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public int renovarJanelaDaRegra(Long recorrenciaId) {
-        RecorrenciaDespesa regra = recorrenciaRepository.findByIdForUpdate(recorrenciaId).orElse(null);
+        Recorrencia regra = recorrenciaRepository.findByIdForUpdate(recorrenciaId).orElse(null);
         if (regra == null || !regra.isAtivo()) {
             return 0;
         }
@@ -151,7 +150,7 @@ public class RecorrenciaDespesaGeradorService {
         YearMonth limiteJanela = calcularCompetenciaLimiteJanela(regra);
         YearMonth limiteEfetivo = calcularCompetenciaLimiteEfetivo(regra);
 
-        List<RecorrenciaDespesaVigencia> vigencias =
+        List<RecorrenciaVigencia> vigencias =
                 vigenciaRepository.findByRecorrenciaIdOrderByCompetenciaInicioAsc(regra.getId());
         Set<String> competenciasExistentes = new HashSet<>(
                 lancamentoRepository.findCompetenciasByRecorrenciaId(regra.getId()));
@@ -160,17 +159,18 @@ public class RecorrenciaDespesaGeradorService {
 
         int quantidadeGerada = 0;
         for (YearMonth competencia = inicio; !competencia.isAfter(limiteEfetivo); competencia = competencia.plusMonths(1)) {
-            String competenciaStr = RecorrenciaDespesa.formatarCompetencia(competencia);
+            String competenciaStr = Recorrencia.formatarCompetencia(competencia);
             if (competenciasExistentes.contains(competenciaStr)
                     || competenciasExcluidas.contains(competenciaStr)) {
                 continue;
             }
 
             DadosVigencia dados = resolverDadosParaCompetencia(regra, vigencias, competenciaStr);
-            LocalDate dataVencimento = RecorrenciaDespesa.calcularDataVencimento(competencia, dados.diaVencimento());
+            LocalDate dataVencimento = Recorrencia.calcularDataVencimento(competencia, dados.diaVencimento());
             Long subcategoriaId = dados.subcategoria() != null ? dados.subcategoria().getId() : null;
 
             int inseridos = lancamentoRepository.inserirOcorrenciaFixaSeNaoExistir(
+                    regra.getTipo().name(),
                     dados.descricao(),
                     dados.valorMensal(),
                     dados.conta().getId(),
@@ -191,7 +191,7 @@ public class RecorrenciaDespesaGeradorService {
 
         boolean regraAlterada = sincronizarSnapshotComVigenciaAtual(regra, vigencias);
         if (regra.getCompetenciaEncerramento() != null) {
-            YearMonth ultimoPermitido = RecorrenciaDespesa
+            YearMonth ultimoPermitido = Recorrencia
                     .parseCompetencia(regra.getCompetenciaEncerramento())
                     .minusMonths(1);
             if (!limiteJanela.isBefore(ultimoPermitido)) {
@@ -208,11 +208,11 @@ public class RecorrenciaDespesaGeradorService {
     }
 
     private DadosVigencia resolverDadosParaCompetencia(
-            RecorrenciaDespesa regra,
-            List<RecorrenciaDespesaVigencia> vigencias,
+            Recorrencia regra,
+            List<RecorrenciaVigencia> vigencias,
             String competenciaStr) {
-        RecorrenciaDespesaVigencia vigente = null;
-        for (RecorrenciaDespesaVigencia v : vigencias) {
+        RecorrenciaVigencia vigente = null;
+        for (RecorrenciaVigencia v : vigencias) {
             if (v.getCompetenciaInicio().compareTo(competenciaStr) <= 0) {
                 vigente = v;
             } else {
@@ -244,12 +244,12 @@ public class RecorrenciaDespesaGeradorService {
     }
 
     private boolean sincronizarSnapshotComVigenciaAtual(
-            RecorrenciaDespesa regra,
-            List<RecorrenciaDespesaVigencia> vigencias) {
+            Recorrencia regra,
+            List<RecorrenciaVigencia> vigencias) {
         if (vigencias.isEmpty()) {
             return false;
         }
-        String competenciaAtualStr = RecorrenciaDespesa.formatarCompetencia(calcularCompetenciaAtual());
+        String competenciaAtualStr = Recorrencia.formatarCompetencia(calcularCompetenciaAtual());
         DadosVigencia vigenteAgora = resolverDadosParaCompetencia(regra, vigencias, competenciaAtualStr);
 
         boolean mudou = !Objects.equals(regra.getDescricao(), vigenteAgora.descricao())
@@ -275,7 +275,7 @@ public class RecorrenciaDespesaGeradorService {
     }
 
     private Lancamento construirOcorrencia(
-            RecorrenciaDespesa regra,
+            Recorrencia regra,
             YearMonth competencia,
             LocalDate dataLancamento,
             LocalDate dataVencimento,
@@ -288,7 +288,7 @@ public class RecorrenciaDespesaGeradorService {
             Long documentoFiscalId) {
 
         Lancamento lancamento = new Lancamento();
-        lancamento.setTipo(TipoLancamento.DESPESA);
+        lancamento.setTipo(regra.getTipo());
         lancamento.setDescricao(regra.getDescricao());
         lancamento.setValor(valor);
         lancamento.setValorOriginal(valorOriginal);
@@ -308,11 +308,12 @@ public class RecorrenciaDespesaGeradorService {
         lancamento.setTotalParcelas(null);
         lancamento.setGrupoParcelamentoId(null);
         lancamento.setRecorrenciaId(regra.getId());
-        lancamento.setCompetenciaMensal(RecorrenciaDespesa.formatarCompetencia(competencia));
+        lancamento.setCompetenciaMensal(Recorrencia.formatarCompetencia(competencia));
         lancamento.setCartaoCreditoId(null);
         lancamento.setFaturaId(null);
         lancamento.setPagamentoFaturaId(null);
         lancamento.setDocumentoFiscalId(documentoFiscalId);
+        lancamento.setValorRecebido(BigDecimal.ZERO);
         return lancamento;
     }
 

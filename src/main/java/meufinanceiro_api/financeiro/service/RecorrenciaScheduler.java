@@ -11,9 +11,9 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class RecorrenciaDespesaScheduler {
+public class RecorrenciaScheduler {
 
-    private final RecorrenciaDespesaService recorrenciaDespesaService;
+    private final RecorrenciaService recorrenciaService;
 
     @Value("${app.recorrencias.executar-ao-iniciar:true}")
     private boolean executarAoIniciar;
@@ -33,13 +33,13 @@ public class RecorrenciaDespesaScheduler {
 
     private void executarRotina(String origem) {
         try {
-            int gerados = recorrenciaDespesaService.renovarJanelasAtivas();
+            int gerados = recorrenciaService.renovarJanelasAtivas();
             if (gerados > 0) {
                 log.info("Rotina de recorrências ({}) gerou {} novo(s) lançamento(s) na janela de planejamento.",
                         origem, gerados);
             }
         } catch (Exception ex) {
-            log.error("Erro ao executar rotina de renovação de despesas fixas ({}).", origem, ex);
+            log.error("Erro ao executar rotina de renovação de recorrências mensais ({}).", origem, ex);
         }
     }
 }

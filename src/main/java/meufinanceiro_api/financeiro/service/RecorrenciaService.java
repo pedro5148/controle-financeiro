@@ -6,25 +6,25 @@ import lombok.extern.slf4j.Slf4j;
 import meufinanceiro_api.financeiro.domain.Categoria;
 import meufinanceiro_api.financeiro.domain.Conta;
 import meufinanceiro_api.financeiro.domain.Lancamento;
-import meufinanceiro_api.financeiro.domain.RecorrenciaDespesa;
-import meufinanceiro_api.financeiro.domain.RecorrenciaDespesaVigencia;
+import meufinanceiro_api.financeiro.domain.Recorrencia;
+import meufinanceiro_api.financeiro.domain.RecorrenciaVigencia;
 import meufinanceiro_api.financeiro.domain.Subcategoria;
 import meufinanceiro_api.financeiro.dto.EncerrarRecorrenciaRequestDTO;
 import meufinanceiro_api.financeiro.dto.LancamentoRequestDTO;
-import meufinanceiro_api.financeiro.dto.RecorrenciaDespesaRequestDTO;
-import meufinanceiro_api.financeiro.dto.RecorrenciaDespesaResponseDTO;
-import meufinanceiro_api.financeiro.dto.RecorrenciaDespesaUpdateDTO;
+import meufinanceiro_api.financeiro.dto.RecorrenciaRequestDTO;
+import meufinanceiro_api.financeiro.dto.RecorrenciaResponseDTO;
+import meufinanceiro_api.financeiro.dto.RecorrenciaUpdateDTO;
 import meufinanceiro_api.financeiro.enums.StatusLancamento;
 import meufinanceiro_api.financeiro.enums.TipoAjusteLancamento;
 import meufinanceiro_api.financeiro.enums.TipoLancamento;
 import meufinanceiro_api.financeiro.exception.RegraNegocioException;
-import meufinanceiro_api.financeiro.mapper.RecorrenciaDespesaMapper;
+import meufinanceiro_api.financeiro.mapper.RecorrenciaMapper;
 import meufinanceiro_api.financeiro.repository.CategoriaRepository;
 import meufinanceiro_api.financeiro.repository.ContaRepository;
 import meufinanceiro_api.financeiro.repository.LancamentoRepository;
-import meufinanceiro_api.financeiro.repository.RecorrenciaDespesaExcecaoRepository;
-import meufinanceiro_api.financeiro.repository.RecorrenciaDespesaRepository;
-import meufinanceiro_api.financeiro.repository.RecorrenciaDespesaVigenciaRepository;
+import meufinanceiro_api.financeiro.repository.RecorrenciaExcecaoRepository;
+import meufinanceiro_api.financeiro.repository.RecorrenciaRepository;
+import meufinanceiro_api.financeiro.repository.RecorrenciaVigenciaRepository;
 import meufinanceiro_api.financeiro.repository.SubcategoriaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,40 +32,47 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class RecorrenciaDespesaService {
+public class RecorrenciaService {
 
-    private final RecorrenciaDespesaRepository recorrenciaRepository;
-    private final RecorrenciaDespesaVigenciaRepository vigenciaRepository;
-    private final RecorrenciaDespesaExcecaoRepository excecaoRepository;
+    private final RecorrenciaRepository recorrenciaRepository;
+    private final RecorrenciaVigenciaRepository vigenciaRepository;
+    private final RecorrenciaExcecaoRepository excecaoRepository;
     private final LancamentoRepository lancamentoRepository;
     private final ContaRepository contaRepository;
     private final CategoriaRepository categoriaRepository;
     private final SubcategoriaRepository subcategoriaRepository;
-    private final RecorrenciaDespesaMapper mapper;
-    private final RecorrenciaDespesaGeradorService geradorService;
+    private final RecorrenciaMapper mapper;
+    private final RecorrenciaGeradorService geradorService;
 
     @Transactional(readOnly = true)
-    public List<RecorrenciaDespesaResponseDTO> listar(Boolean ativo) {
-        List<RecorrenciaDespesa> regras = (ativo == null)
-                ? recorrenciaRepository.findAllByOrderByAtivoDescDescricaoAscIdAsc()
-                : recorrenciaRepository.findByAtivoOrderByDescricaoAscIdAsc(ativo);
+    public List<RecorrenciaResponseDTO> listar(Boolean ativo) {
+        return listar(ativo, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RecorrenciaResponseDTO> listar(Boolean ativo, TipoLancamento tipo) {
+        List<Recorrencia> regras = recorrenciaRepository.findByFiltros(ativo, tipo);
         return regras.stream().map(mapper::toResponseDTO).toList();
     }
 
     @Transactional(readOnly = true)
-    public RecorrenciaDespesaResponseDTO buscarPorId(Long id) {
-        RecorrenciaDespesa regra = recorrenciaRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Recorrência de despesa não encontrada."));
+    public RecorrenciaResponseDTO buscarPorId(Long id) {
+        Recorrencia regra = recorrenciaRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Recorrência não encontrada."));
         return mapper.toResponseDTO(regra);
     }
 
     @Transactional
-    public RecorrenciaDespesaResponseDTO criar(RecorrenciaDespesaRequestDTO dto) {
+    public RecorrenciaResponseDTO criar(RecorrenciaRequestDTO dto) {
+        TipoLancamento tipo = validarTipoRecorrencia(
+                dto.tipo() != null ? dto.tipo() : TipoLancamento.DESPESA);
+
         Conta conta = obterContaAtiva(dto.contaId());
         Categoria categoria = obterCategoriaAtiva(dto.categoriaId());
         Subcategoria subcategoria = obterSubcategoriaAtiva(dto.subcategoriaId(), categoria.getId());
@@ -82,6 +89,7 @@ public class RecorrenciaDespesaService {
         BigDecimal valorMensal = LancamentoAjusteCalculator.validarENormalizarValor(dto.valorMensal());
 
         ResultadoCriacao resultado = criarRegraELancamentosIniciais(new CriacaoRecorrenciaInput(
+                tipo,
                 dto.descricao(),
                 valorMensal,
                 conta,
@@ -101,7 +109,12 @@ public class RecorrenciaDespesaService {
         ));
 
         if (efetivarInicial && !resultado.lancamentos().isEmpty()) {
-            conta.debitar(resultado.lancamentos().get(0).getValor());
+            BigDecimal valorInicial = resultado.lancamentos().get(0).getValor();
+            if (tipo == TipoLancamento.RECEITA) {
+                conta.creditar(valorInicial);
+            } else {
+                conta.debitar(valorInicial);
+            }
         }
 
         return mapper.toResponseDTO(resultado.regra());
@@ -109,20 +122,19 @@ public class RecorrenciaDespesaService {
 
     @Transactional
     public List<Lancamento> criarApartirDeLancamento(Lancamento lancamentoBase, LancamentoRequestDTO dto) {
-        if (lancamentoBase.getTipo() != TipoLancamento.DESPESA) {
-            throw new RegraNegocioException("Despesas fixas mensais são permitidas apenas para lançamentos do tipo DESPESA.");
-        }
+        TipoLancamento tipo = validarTipoRecorrencia(lancamentoBase.getTipo());
         if (dto.cartaoCreditoId() != null) {
-            throw new RegraNegocioException("Despesas fixas mensais não são suportadas no cartão de crédito.");
+            throw new RegraNegocioException("Lançamentos fixos mensais não são suportados no cartão de crédito.");
         }
         if (dto.quantidadeParcelas() != null || dto.tipoValorParcelamento() != null) {
-            throw new RegraNegocioException("Despesas fixas mensais não podem informar quantidade de parcelas nem tipo de valor de parcelamento.");
+            throw new RegraNegocioException("Lançamentos fixos mensais não podem informar quantidade de parcelas nem tipo de valor de parcelamento.");
         }
 
         BigDecimal valorMensal = LancamentoAjusteCalculator.validarENormalizarValor(
                 lancamentoBase.getValorOriginal() != null ? lancamentoBase.getValorOriginal() : lancamentoBase.getValor());
 
         ResultadoCriacao resultado = criarRegraELancamentosIniciais(new CriacaoRecorrenciaInput(
+                tipo,
                 lancamentoBase.getDescricao(),
                 valorMensal,
                 lancamentoBase.getConta(),
@@ -145,24 +157,24 @@ public class RecorrenciaDespesaService {
     }
 
     @Transactional
-    public RecorrenciaDespesaResponseDTO atualizarAPartirDeCompetencia(Long id, RecorrenciaDespesaUpdateDTO dto) {
-        RecorrenciaDespesa regra = recorrenciaRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Recorrência de despesa não encontrada."));
+    public RecorrenciaResponseDTO atualizarAPartirDeCompetencia(Long id, RecorrenciaUpdateDTO dto) {
+        Recorrencia regra = recorrenciaRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Recorrência não encontrada."));
 
-        YearMonth competenciaInicio = RecorrenciaDespesa.parseCompetencia(dto.competenciaInicio());
+        YearMonth competenciaInicio = Recorrencia.parseCompetencia(dto.competenciaInicio());
         if (competenciaInicio.isBefore(regra.getCompetenciaInicial())) {
             throw new RegraNegocioException(
                     "A competência de início da alteração não pode ser anterior ao primeiro vencimento da recorrência.");
         }
         if (regra.getCompetenciaEncerramento() != null) {
-            YearMonth encerramento = RecorrenciaDespesa.parseCompetencia(regra.getCompetenciaEncerramento());
+            YearMonth encerramento = Recorrencia.parseCompetencia(regra.getCompetenciaEncerramento());
             if (!competenciaInicio.isBefore(encerramento)) {
                 throw new RegraNegocioException(
                         "Não é possível alterar a recorrência a partir de uma competência igual ou posterior ao encerramento.");
             }
         }
 
-        String competenciaInicioStr = RecorrenciaDespesa.formatarCompetencia(competenciaInicio);
+        String competenciaInicioStr = Recorrencia.formatarCompetencia(competenciaInicio);
         BigDecimal valorMensal = LancamentoAjusteCalculator.validarENormalizarValor(dto.valorMensal());
         validarDiaVencimento(dto.diaVencimento());
 
@@ -171,7 +183,7 @@ public class RecorrenciaDespesaService {
         Subcategoria subcategoria = obterSubcategoriaAtiva(dto.subcategoriaId(), categoria.getId());
 
         // Garante que existe vigência inicial preservando os dados anteriores antes de registrar uma alteração futura
-        String competenciaInicialStr = RecorrenciaDespesa.formatarCompetencia(regra.getCompetenciaInicial());
+        String competenciaInicialStr = Recorrencia.formatarCompetencia(regra.getCompetenciaInicial());
         if (vigenciaRepository.findByRecorrenciaIdAndCompetenciaInicio(regra.getId(), competenciaInicialStr).isEmpty()) {
             vigenciaRepository.save(construirVigencia(
                     regra.getId(),
@@ -188,10 +200,10 @@ public class RecorrenciaDespesaService {
 
         // Substitui vigências futuras posteriores à nova competência de início e faz upsert da vigência alvo
         vigenciaRepository.deleteByRecorrenciaIdAndCompetenciaInicioGreaterThan(regra.getId(), competenciaInicioStr);
-        RecorrenciaDespesaVigencia vigencia = vigenciaRepository
+        RecorrenciaVigencia vigencia = vigenciaRepository
                 .findByRecorrenciaIdAndCompetenciaInicio(regra.getId(), competenciaInicioStr)
                 .orElseGet(() -> {
-                    RecorrenciaDespesaVigencia nova = new RecorrenciaDespesaVigencia();
+                    RecorrenciaVigencia nova = new RecorrenciaVigencia();
                     nova.setRecorrenciaId(regra.getId());
                     nova.setCompetenciaInicio(competenciaInicioStr);
                     return nova;
@@ -218,18 +230,22 @@ public class RecorrenciaDespesaService {
             regra.setObservacoes(dto.observacoes());
             regra.setDiaVencimento(dto.diaVencimento());
         }
-        RecorrenciaDespesa regraSalva = recorrenciaRepository.saveAndFlush(regra);
+        Recorrencia regraSalva = recorrenciaRepository.saveAndFlush(regra);
 
         List<Lancamento> pendentes = lancamentoRepository
-                .findByRecorrenciaIdAndStatusAndCompetenciaMensalGreaterThanEqualOrderByCompetenciaMensalAsc(
+                .findPendentesSemRecebimentosParaRecorrenciaAPartirDe(
                         regraSalva.getId(),
                         StatusLancamento.PENDENTE,
                         competenciaInicioStr
                 );
 
+        List<Lancamento> paraAtualizar = new ArrayList<>();
         for (Lancamento pendente : pendentes) {
-            YearMonth competenciaOcorrencia = RecorrenciaDespesa.parseCompetencia(pendente.getCompetenciaMensal());
-            LocalDate novoVencimento = RecorrenciaDespesa.calcularDataVencimento(competenciaOcorrencia, dto.diaVencimento());
+            if (pendente.possuiRecebimentosRegistrados()) {
+                continue;
+            }
+            YearMonth competenciaOcorrencia = Recorrencia.parseCompetencia(pendente.getCompetenciaMensal());
+            LocalDate novoVencimento = Recorrencia.calcularDataVencimento(competenciaOcorrencia, dto.diaVencimento());
 
             pendente.setDescricao(dto.descricao());
             pendente.setValor(valorMensal);
@@ -241,10 +257,11 @@ public class RecorrenciaDespesaService {
             pendente.setSubcategoria(subcategoria);
             pendente.setObservacoes(dto.observacoes());
             pendente.setDataVencimento(novoVencimento);
+            paraAtualizar.add(pendente);
         }
 
-        if (!pendentes.isEmpty()) {
-            lancamentoRepository.saveAll(pendentes);
+        if (!paraAtualizar.isEmpty()) {
+            lancamentoRepository.saveAll(paraAtualizar);
             lancamentoRepository.flush();
         }
 
@@ -252,12 +269,12 @@ public class RecorrenciaDespesaService {
     }
 
     @Transactional
-    public RecorrenciaDespesaResponseDTO encerrar(Long id, EncerrarRecorrenciaRequestDTO dto) {
-        RecorrenciaDespesa regra = recorrenciaRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Recorrência de despesa não encontrada."));
+    public RecorrenciaResponseDTO encerrar(Long id, EncerrarRecorrenciaRequestDTO dto) {
+        Recorrencia regra = recorrenciaRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Recorrência não encontrada."));
 
-        YearMonth competenciaEncerramento = RecorrenciaDespesa.parseCompetencia(dto.competenciaInicio());
-        String competenciaEncerramentoStr = RecorrenciaDespesa.formatarCompetencia(competenciaEncerramento);
+        YearMonth competenciaEncerramento = Recorrencia.parseCompetencia(dto.competenciaInicio());
+        String competenciaEncerramentoStr = Recorrencia.formatarCompetencia(competenciaEncerramento);
 
         YearMonth ultimoPermitido = competenciaEncerramento.minusMonths(1);
         YearMonth limiteJanelaAtual = geradorService.calcularCompetenciaLimiteJanela(regra);
@@ -265,20 +282,23 @@ public class RecorrenciaDespesaService {
         regra.setCompetenciaEncerramento(competenciaEncerramentoStr);
         // Mantém a regra ativa se ainda houver meses anteriores ao encerramento fora da janela atual
         regra.setAtivo(ultimoPermitido.isAfter(limiteJanelaAtual));
-        RecorrenciaDespesa regraSalva = recorrenciaRepository.saveAndFlush(regra);
+        Recorrencia regraSalva = recorrenciaRepository.saveAndFlush(regra);
 
         vigenciaRepository.deleteByRecorrenciaIdAndCompetenciaInicioGreaterThan(
                 regraSalva.getId(),
-                RecorrenciaDespesa.formatarCompetencia(ultimoPermitido));
+                Recorrencia.formatarCompetencia(ultimoPermitido));
 
         boolean cancelarPendentes = dto.cancelarPendentes() == null || dto.cancelarPendentes();
         if (cancelarPendentes) {
             List<Lancamento> pendentes = lancamentoRepository
-                    .findByRecorrenciaIdAndStatusAndCompetenciaMensalGreaterThanEqualOrderByCompetenciaMensalAsc(
+                    .findPendentesSemRecebimentosParaRecorrenciaAPartirDe(
                             regraSalva.getId(),
                             StatusLancamento.PENDENTE,
                             competenciaEncerramentoStr
-                    );
+                    )
+                    .stream()
+                    .filter(l -> !l.possuiRecebimentosRegistrados())
+                    .toList();
 
             if (!pendentes.isEmpty()) {
                 lancamentoRepository.deleteAll(pendentes);
@@ -294,8 +314,8 @@ public class RecorrenciaDespesaService {
         if (recorrenciaId == null || competenciaMensal == null || competenciaMensal.isBlank()) {
             return;
         }
-        String competenciaNormalizada = RecorrenciaDespesa.formatarCompetencia(
-                RecorrenciaDespesa.parseCompetencia(competenciaMensal));
+        String competenciaNormalizada = Recorrencia.formatarCompetencia(
+                Recorrencia.parseCompetencia(competenciaMensal));
         excecaoRepository.inserirSeNaoExistir(recorrenciaId, competenciaNormalizada);
     }
 
@@ -317,7 +337,8 @@ public class RecorrenciaDespesaService {
         validarDiaVencimento(input.diaVencimento());
         BigDecimal valorMensal = LancamentoAjusteCalculator.validarENormalizarValor(input.valorMensal());
 
-        RecorrenciaDespesa regra = new RecorrenciaDespesa();
+        Recorrencia regra = new Recorrencia();
+        regra.setTipo(input.tipo());
         regra.setDescricao(input.descricao());
         regra.setValorMensal(valorMensal);
         regra.setConta(input.conta());
@@ -328,9 +349,9 @@ public class RecorrenciaDespesaService {
         regra.setDiaVencimento(input.diaVencimento());
         regra.setAtivo(true);
 
-        RecorrenciaDespesa regraSalva = recorrenciaRepository.saveAndFlush(regra);
+        Recorrencia regraSalva = recorrenciaRepository.saveAndFlush(regra);
 
-        String competenciaInicialStr = RecorrenciaDespesa.formatarCompetencia(regraSalva.getCompetenciaInicial());
+        String competenciaInicialStr = Recorrencia.formatarCompetencia(regraSalva.getCompetenciaInicial());
         vigenciaRepository.saveAndFlush(construirVigencia(
                 regraSalva.getId(),
                 competenciaInicialStr,
@@ -358,7 +379,7 @@ public class RecorrenciaDespesaService {
         return new ResultadoCriacao(regraSalva, lancamentos);
     }
 
-    private RecorrenciaDespesaVigencia construirVigencia(
+    private RecorrenciaVigencia construirVigencia(
             Long recorrenciaId,
             String competenciaInicio,
             String descricao,
@@ -368,7 +389,7 @@ public class RecorrenciaDespesaService {
             Subcategoria subcategoria,
             String observacoes,
             Integer diaVencimento) {
-        RecorrenciaDespesaVigencia vigencia = new RecorrenciaDespesaVigencia();
+        RecorrenciaVigencia vigencia = new RecorrenciaVigencia();
         vigencia.setRecorrenciaId(recorrenciaId);
         vigencia.setCompetenciaInicio(competenciaInicio);
         vigencia.setDescricao(descricao);
@@ -379,6 +400,14 @@ public class RecorrenciaDespesaService {
         vigencia.setObservacoes(observacoes);
         vigencia.setDiaVencimento(diaVencimento);
         return vigencia;
+    }
+
+    private TipoLancamento validarTipoRecorrencia(TipoLancamento tipo) {
+        if (tipo != TipoLancamento.DESPESA && tipo != TipoLancamento.RECEITA) {
+            throw new RegraNegocioException(
+                    "Lançamentos fixos mensais são permitidos apenas para os tipos DESPESA e RECEITA.");
+        }
+        return tipo;
     }
 
     private void validarDiaVencimento(Integer diaVencimento) {
@@ -421,6 +450,7 @@ public class RecorrenciaDespesaService {
     }
 
     private record CriacaoRecorrenciaInput(
+            TipoLancamento tipo,
             String descricao,
             BigDecimal valorMensal,
             Conta conta,
@@ -441,7 +471,7 @@ public class RecorrenciaDespesaService {
     }
 
     private record ResultadoCriacao(
-            RecorrenciaDespesa regra,
+            Recorrencia regra,
             List<Lancamento> lancamentos
     ) {
     }

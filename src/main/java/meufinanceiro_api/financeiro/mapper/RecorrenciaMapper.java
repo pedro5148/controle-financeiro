@@ -1,7 +1,7 @@
 package meufinanceiro_api.financeiro.mapper;
 
-import meufinanceiro_api.financeiro.domain.RecorrenciaDespesa;
-import meufinanceiro_api.financeiro.dto.RecorrenciaDespesaResponseDTO;
+import meufinanceiro_api.financeiro.domain.Recorrencia;
+import meufinanceiro_api.financeiro.dto.RecorrenciaResponseDTO;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -10,8 +10,8 @@ import org.mapstruct.Mapping;
         CategoriaMapper.class,
         SubcategoriaMapper.class
 })
-public interface RecorrenciaDespesaMapper {
+public interface RecorrenciaMapper {
 
     @Mapping(target = "categoria", qualifiedByName = "semSubcategorias")
-    RecorrenciaDespesaResponseDTO toResponseDTO(RecorrenciaDespesa entity);
+    RecorrenciaResponseDTO toResponseDTO(Recorrencia entity);
 }

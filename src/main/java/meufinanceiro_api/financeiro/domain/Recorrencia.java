@@ -2,6 +2,7 @@ package meufinanceiro_api.financeiro.domain;
 
 import jakarta.persistence.*;
 import lombok.*;
+import meufinanceiro_api.financeiro.enums.TipoLancamento;
 import meufinanceiro_api.financeiro.exception.RegraNegocioException;
 
 import java.math.BigDecimal;
@@ -11,18 +12,22 @@ import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 
 @Entity
-@Table(name = "recorrencias_despesa")
+@Table(name = "recorrencias")
 @Getter
 @Setter
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @NoArgsConstructor
 @AllArgsConstructor
-public class RecorrenciaDespesa {
+public class Recorrencia {
 
     @EqualsAndHashCode.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tipo", nullable = false, length = 20, columnDefinition = "varchar(20) default 'DESPESA'")
+    private TipoLancamento tipo = TipoLancamento.DESPESA;
 
     @Column(nullable = false, length = 100)
     private String descricao;
@@ -34,20 +39,20 @@ public class RecorrenciaDespesa {
     @JoinColumn(
             name = "conta_id",
             nullable = false,
-            foreignKey = @ForeignKey(name = "fk_recorrencias_despesa_conta_id"))
+            foreignKey = @ForeignKey(name = "fk_recorrencias_conta_id"))
     private Conta conta;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(
             name = "categoria_id",
             nullable = false,
-            foreignKey = @ForeignKey(name = "fk_recorrencias_despesa_categoria_id"))
+            foreignKey = @ForeignKey(name = "fk_recorrencias_categoria_id"))
     private Categoria categoria;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(
             name = "subcategoria_id",
-            foreignKey = @ForeignKey(name = "fk_recorrencias_despesa_subcategoria_id"))
+            foreignKey = @ForeignKey(name = "fk_recorrencias_subcategoria_id"))
     private Subcategoria subcategoria;
 
     @Column(columnDefinition = "TEXT")
@@ -78,6 +83,9 @@ public class RecorrenciaDespesa {
     @PrePersist
     protected void onCreate() {
         LocalDateTime agora = LocalDateTime.now();
+        if (this.tipo == null) {
+            this.tipo = TipoLancamento.DESPESA;
+        }
         if (this.criadoEm == null) {
             this.criadoEm = agora;
         }

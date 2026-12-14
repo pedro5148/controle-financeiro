@@ -6,7 +6,7 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "recorrencias_despesa_excecoes", uniqueConstraints = {
+@Table(name = "recorrencias_excecoes", uniqueConstraints = {
         @UniqueConstraint(
                 name = "uk_recorrencia_excecao_competencia",
                 columnNames = {"recorrencia_id", "competencia_mensal"}
@@ -17,7 +17,7 @@ import java.time.LocalDateTime;
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @NoArgsConstructor
 @AllArgsConstructor
-public class RecorrenciaDespesaExcecao {
+public class RecorrenciaExcecao {
 
     @EqualsAndHashCode.Include
     @Id
@@ -33,7 +33,7 @@ public class RecorrenciaDespesaExcecao {
     @Column(name = "criado_em", nullable = false, updatable = false)
     private LocalDateTime criadoEm;
 
-    public RecorrenciaDespesaExcecao(Long recorrenciaId, String competenciaMensal) {
+    public RecorrenciaExcecao(Long recorrenciaId, String competenciaMensal) {
         this.recorrenciaId = recorrenciaId;
         this.competenciaMensal = competenciaMensal;
         this.criadoEm = LocalDateTime.now();
