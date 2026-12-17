@@ -283,6 +283,7 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
         Long getCategoriaId();
         String getCategoriaNome();
         Boolean getCategoriaAtivo();
+        Boolean getCategoriaIncluirNaProjecaoRenda();
         Long getSubcategoriaId();
         String getSubcategoriaNome();
         Boolean getSubcategoriaAtivo();
@@ -298,6 +299,7 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
                     c.id AS categoria_id,
                     c.nome AS categoria_nome,
                     c.ativo AS categoria_ativo,
+                    c.incluir_na_projecao_renda AS categoria_incluir_na_projecao_renda,
                     s.id AS subcategoria_id,
                     s.nome AS subcategoria_nome,
                     s.ativo AS subcategoria_ativo,
@@ -321,6 +323,7 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
                     categoria_id AS categoriaId,
                     categoria_nome AS categoriaNome,
                     categoria_ativo AS categoriaAtivo,
+                    categoria_incluir_na_projecao_renda AS categoriaIncluirNaProjecaoRenda,
                     subcategoria_id AS subcategoriaId,
                     subcategoria_nome AS subcategoriaNome,
                     subcategoria_ativo AS subcategoriaAtivo,
@@ -340,6 +343,7 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
                 categoriaId,
                 categoriaNome,
                 categoriaAtivo,
+                categoriaIncluirNaProjecaoRenda,
                 subcategoriaId,
                 subcategoriaNome,
                 subcategoriaAtivo

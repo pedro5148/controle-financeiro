@@ -9,7 +9,9 @@ public record CategoriaRequestDTO(
         String nome,
 
         @Size(min = 3, max = 100, message = "O nome da Sub Categoria deve ter entre 3 e 100 caracteres")
-        String subcategoriaNome
+        String subcategoriaNome,
+
+        Boolean incluirNaProjecaoRenda
 ) {
     public CategoriaRequestDTO {
         nome = (nome != null) ? nome.trim() : null;

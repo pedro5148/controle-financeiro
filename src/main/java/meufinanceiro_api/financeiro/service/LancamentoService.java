@@ -149,7 +149,12 @@ public class LancamentoService {
                 .stream()
                 .map(p -> {
                     CategoriaResponseDTO cat = (p.getCategoriaId() != null && Boolean.TRUE.equals(p.getCategoriaAtivo()))
-                            ? new CategoriaResponseDTO(p.getCategoriaId(), p.getCategoriaNome(), p.getCategoriaAtivo(), null)
+                            ? new CategoriaResponseDTO(
+                                    p.getCategoriaId(),
+                                    p.getCategoriaNome(),
+                                    p.getCategoriaAtivo(),
+                                    Boolean.TRUE.equals(p.getCategoriaIncluirNaProjecaoRenda()),
+                                    null)
                             : null;
                     SubcategoriaResponseDTO sub = (cat != null && p.getSubcategoriaId() != null && Boolean.TRUE.equals(p.getSubcategoriaAtivo()))
                             ? new SubcategoriaResponseDTO(p.getSubcategoriaId(), p.getSubcategoriaNome(), p.getSubcategoriaAtivo())

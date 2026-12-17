@@ -9,6 +9,7 @@ public record CategoriaResponseDTO(
         Long id,
         String nome,
         boolean ativo,
+        boolean incluirNaProjecaoRenda,
         List<SubcategoriaResponseDTO> subcategorias
 ) {
 }

@@ -48,7 +48,7 @@ public class CategoriaController {
         return ResponseEntity.created(uri).body(resposta);
     }
 
-    @Operation(summary = "Atualizar categoria", description = "Atualiza o nome da categoria identificada pelo ID.")
+    @Operation(summary = "Atualizar categoria", description = "Atualiza os dados da categoria identificada pelo ID. Se incluirNaProjecaoRenda for omitido, o valor atual é preservado.")
     @PutMapping("/{id}")
     public ResponseEntity<CategoriaResponseDTO> atualizar(@PathVariable Long id, @Valid @RequestBody CategoriaUpdateDTO dto) {
         return ResponseEntity.ok(service.atualizar(id, dto));

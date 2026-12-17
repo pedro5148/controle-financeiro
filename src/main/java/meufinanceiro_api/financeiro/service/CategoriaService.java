@@ -53,6 +53,7 @@ public class CategoriaService {
         Categoria categoria = categoriaMapper.toEntity(dto);
         categoria.setNome(dto.nome());
         categoria.setAtivo(true);
+        categoria.setIncluirNaProjecaoRenda(Boolean.TRUE.equals(dto.incluirNaProjecaoRenda()));
 
         if (dto.subcategoriaNome() != null) {
             Subcategoria subcategoria = new Subcategoria();
@@ -77,6 +78,9 @@ public class CategoriaService {
         }
 
         existente.setNome(novoNomeFormatado);
+        if (dto.incluirNaProjecaoRenda() != null) {
+            existente.setIncluirNaProjecaoRenda(dto.incluirNaProjecaoRenda());
+        }
         return categoriaMapper.toResponseDTO(categoriaRepository.save(existente));
     }
 
