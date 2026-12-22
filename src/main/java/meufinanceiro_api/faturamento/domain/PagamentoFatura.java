@@ -2,7 +2,6 @@ package meufinanceiro_api.faturamento.domain;
 
 import jakarta.persistence.*;
 import lombok.*;
-import meufinanceiro_api.financeiro.domain.Conta;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -29,13 +28,8 @@ public class PagamentoFatura {
     )
     private Fatura fatura;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(
-            name = "conta_id",
-            nullable = false,
-            foreignKey = @ForeignKey(name = "fk_pagamentos_faturas_conta_id")
-    )
-    private Conta conta;
+    @Column(name = "conta_id", nullable = false)
+    private Long contaId;
 
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal valor;

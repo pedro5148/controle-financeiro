@@ -4,6 +4,7 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import meufinanceiro_api.faturamento.domain.CartaoCredito;
 import meufinanceiro_api.faturamento.repository.FaturaRepository;
+import meufinanceiro_api.faturamento.service.FaturamentoConsultaService;
 import meufinanceiro_api.financeiro.domain.Conta;
 import meufinanceiro_api.financeiro.domain.Lancamento;
 import meufinanceiro_api.financeiro.dto.AtualizarValorLancamentoRequestDTO;
@@ -42,7 +43,7 @@ public class LancamentoService {
 
     private final LancamentoRepository lancamentoRepository;
     private final ContaRepository contaRepository;
-    private final FaturaRepository faturaRepository;
+    private final FaturamentoConsultaService faturamentoConsultaService;
     private final LancamentoMapper lancamentoMapper;
     private final List<LancamentoStrategy> lancamentoStrategies;
 
@@ -94,7 +95,7 @@ public class LancamentoService {
 
         String mesAnoFatura = CartaoCredito.formatarMesAno(competencia);
         FaturaRepository.ResumoFaturaPendenteProjection resumoFaturas =
-                faturaRepository.resumirFaturasPendentesPorMesAno(mesAnoFatura, contaId);
+                faturamentoConsultaService.resumirFaturasPendentesPorMesAno(mesAnoFatura, contaId);
 
         if (resumoFaturas != null) {
             long qtdFaturas = resumoFaturas.getQuantidade() != null ? resumoFaturas.getQuantidade() : 0L;

@@ -26,6 +26,7 @@ import meufinanceiro_api.financeiro.repository.ContaRepository;
 import meufinanceiro_api.financeiro.repository.LancamentoRepository;
 import meufinanceiro_api.financeiro.repository.SubcategoriaRepository;
 import meufinanceiro_api.financeiro.service.CategoriaService;
+import meufinanceiro_api.financeiro.service.FinanceiroFaturamentoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -60,20 +61,26 @@ class LancamentoCreditoStrategyTest {
     private final PagamentoFaturaMapper pagamentoFaturaMapper = mock(PagamentoFaturaMapper.class);
     private final CartaoCreditoMapper cartaoCreditoMapper = mock(CartaoCreditoMapper.class);
 
+    private final FinanceiroFaturamentoService financeiroFaturamentoService = new FinanceiroFaturamentoService(
+            contaRepository,
+            categoriaRepository,
+            subcategoriaRepository,
+            lancamentoRepository,
+            categoriaService,
+            lancamentoMapper
+    );
+
     private final CartaoCreditoService cartaoCreditoService = new CartaoCreditoService(
             cartaoCreditoRepository,
             faturaRepository,
-            contaRepository,
-            lancamentoRepository,
+            financeiroFaturamentoService,
             cartaoCreditoMapper
     );
 
     private final FaturaService faturaService = new FaturaService(
             faturaRepository,
             pagamentoFaturaRepository,
-            contaRepository,
-            categoriaService,
-            lancamentoRepository,
+            financeiroFaturamentoService,
             faturaMapper,
             pagamentoFaturaMapper
     );

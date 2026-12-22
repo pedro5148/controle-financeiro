@@ -8,10 +8,8 @@ import meufinanceiro_api.faturamento.dto.CartaoCreditoResponseDTO;
 import meufinanceiro_api.faturamento.mapper.CartaoCreditoMapper;
 import meufinanceiro_api.faturamento.repository.CartaoCreditoRepository;
 import meufinanceiro_api.faturamento.repository.FaturaRepository;
-import meufinanceiro_api.financeiro.domain.Conta;
 import meufinanceiro_api.financeiro.exception.RegraNegocioException;
-import meufinanceiro_api.financeiro.repository.ContaRepository;
-import meufinanceiro_api.financeiro.repository.LancamentoRepository;
+import meufinanceiro_api.financeiro.service.FinanceiroFaturamentoService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,8 +24,7 @@ public class CartaoCreditoService {
 
     private final CartaoCreditoRepository cartaoCreditoRepository;
     private final FaturaRepository faturaRepository;
-    private final ContaRepository contaRepository;
-    private final LancamentoRepository lancamentoRepository;
+    private final FinanceiroFaturamentoService financeiroFaturamentoService;
     private final CartaoCreditoMapper cartaoCreditoMapper;
 
     @Transactional(readOnly = true)
@@ -127,6 +124,8 @@ public class CartaoCreditoService {
             existente.atualizarAtivo(dto.ativo());
         }
 
+        existente.validarInvariantesEstado();
+
         if (promoverAPrincipal) {
             cartaoCreditoRepository.removerFlagPrincipalDeOutrosCartoes(id);
             existente = buscarEntidadePorId(id);
@@ -134,6 +133,7 @@ public class CartaoCreditoService {
             if (dto.ativo() != null) {
                 existente.atualizarAtivo(dto.ativo());
             }
+            existente.validarInvariantesEstado();
         }
 
         cartaoCreditoMapper.atualizarEntidade(dto, existente);
@@ -161,7 +161,7 @@ public class CartaoCreditoService {
         CartaoCredito existente = cartaoCreditoRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Cartão de crédito não encontrado para exclusão."));
 
-        if (lancamentoRepository.existsByCartaoCreditoId(id) || faturaRepository.existsByCartaoId(id)) {
+        if (financeiroFaturamentoService.existeLancamentoParaCartao(id) || faturaRepository.existsByCartaoId(id)) {
             throw new RegraNegocioException("Não é possível excluir o cartão de crédito, pois existem faturas ou lançamentos vinculados a ele.");
         }
 
@@ -171,11 +171,7 @@ public class CartaoCreditoService {
     }
 
     private void validarContaPadrao(Long contaPadraoId) {
-        Conta conta = contaRepository.findById(contaPadraoId)
-                .orElseThrow(() -> new EntityNotFoundException("Conta padrão não encontrada."));
-        if (!conta.isAtivo()) {
-            throw new RegraNegocioException("A conta padrão do cartão de crédito deve estar ativa.");
-        }
+        financeiroFaturamentoService.validarContaPadraoAtiva(contaPadraoId);
     }
 
     private BigDecimal obterLimiteUtilizado(Long cartaoId) {

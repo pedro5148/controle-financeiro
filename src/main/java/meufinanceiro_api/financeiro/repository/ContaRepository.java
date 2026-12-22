@@ -33,5 +33,8 @@ public interface ContaRepository extends JpaRepository<Conta, Long> {
     @Query("SELECT COALESCE(SUM(c.saldoAtual), 0) FROM Conta c WHERE c.ativo = true")
     BigDecimal somarSaldoTotalContasAtivas();
 
+    @Query("SELECT c.id FROM Conta c WHERE c.ativo = true")
+    List<Long> findIdsAtivas();
+
     long countByAtivoTrue();
 }

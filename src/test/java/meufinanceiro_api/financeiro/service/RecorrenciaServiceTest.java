@@ -3,6 +3,7 @@ package meufinanceiro_api.financeiro.service;
 import meufinanceiro_api.faturamento.repository.FaturaRepository;
 import meufinanceiro_api.faturamento.service.CartaoCreditoService;
 import meufinanceiro_api.faturamento.service.FaturaService;
+import meufinanceiro_api.faturamento.service.FaturamentoConsultaService;
 import meufinanceiro_api.financeiro.domain.Categoria;
 import meufinanceiro_api.financeiro.domain.Conta;
 import meufinanceiro_api.financeiro.domain.Lancamento;
@@ -141,7 +142,8 @@ class RecorrenciaServiceTest {
                 subcategoriaRepository, lancamentoMapper,
                 mock(CartaoCreditoService.class), mock(FaturaService.class));
         lancamentoService = new LancamentoService(
-                lancamentoRepository, contaRepository, faturaRepository,
+                lancamentoRepository, contaRepository,
+                new FaturamentoConsultaService(mock(meufinanceiro_api.faturamento.repository.CartaoCreditoRepository.class), faturaRepository, mock(meufinanceiro_api.faturamento.repository.PagamentoFaturaRepository.class)),
                 lancamentoMapper, List.of(normalStrategy, creditoStrategy));
         recebimentoReceitaService = new RecebimentoReceitaService(
                 lancamentoRepository, contaRepository, recebimentoReceitaRepository,

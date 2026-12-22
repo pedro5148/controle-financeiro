@@ -22,8 +22,12 @@ public interface FaturaRepository extends JpaRepository<Fatura, Long> {
     Optional<Fatura> findById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @EntityGraph(attributePaths = {"cartao"})
     @Query("SELECT f FROM Fatura f WHERE f.id = :id")
     Optional<Fatura> findByIdForUpdate(@Param("id") Long id);
+
+    @EntityGraph(attributePaths = {"cartao"})
+    List<Fatura> findAllByIdIn(Iterable<Long> ids);
 
     @EntityGraph(attributePaths = {"cartao"})
     Optional<Fatura> findByCartaoIdAndMesAno(Long cartaoId, String mesAno);
@@ -88,14 +92,13 @@ public interface FaturaRepository extends JpaRepository<Fatura, Long> {
     @Query("""
             SELECT COALESCE(SUM(f.valorTotal - f.valorPago), 0)
             FROM Fatura f
-            JOIN meufinanceiro_api.financeiro.domain.Conta co ON co.id = f.cartao.contaPadraoId
             WHERE f.status <> meufinanceiro_api.faturamento.enums.StatusFatura.PAGA
               AND (f.valorTotal - f.valorPago) > 0
               AND f.dataVencimento <= :dataFim
-              AND ((:contaId IS NULL AND co.ativo = true) OR (co.id = :contaId))
+              AND f.cartao.contaPadraoId IN :contaIds
             """)
-    BigDecimal somarFaturasPendentesAte(
+    BigDecimal somarFaturasPendentesAtePorContas(
             @Param("dataFim") LocalDate dataFim,
-            @Param("contaId") Long contaId);
+            @Param("contaIds") List<Long> contaIds);
 }
 

@@ -15,6 +15,7 @@ import meufinanceiro_api.faturamento.repository.FaturaRepository;
 import meufinanceiro_api.faturamento.repository.PagamentoFaturaRepository;
 import meufinanceiro_api.faturamento.service.CartaoCreditoService;
 import meufinanceiro_api.faturamento.service.FaturaService;
+import meufinanceiro_api.faturamento.service.FaturamentoConsultaService;
 import meufinanceiro_api.financeiro.domain.Categoria;
 import meufinanceiro_api.financeiro.domain.Conta;
 import meufinanceiro_api.financeiro.domain.Lancamento;
@@ -71,20 +72,32 @@ class LancamentoAtualizarValorTest {
     private final PagamentoFaturaMapper pagamentoFaturaMapper = mock(PagamentoFaturaMapper.class);
     private final CartaoCreditoMapper cartaoCreditoMapper = mock(CartaoCreditoMapper.class);
 
+    private final FinanceiroFaturamentoService financeiroFaturamentoService = new FinanceiroFaturamentoService(
+            contaRepository,
+            categoriaRepository,
+            subcategoriaRepository,
+            lancamentoRepository,
+            categoriaService,
+            lancamentoMapper
+    );
+
+    private final FaturamentoConsultaService faturamentoConsultaService = new FaturamentoConsultaService(
+            cartaoCreditoRepository,
+            faturaRepository,
+            pagamentoFaturaRepository
+    );
+
     private final CartaoCreditoService cartaoCreditoService = new CartaoCreditoService(
             cartaoCreditoRepository,
             faturaRepository,
-            contaRepository,
-            lancamentoRepository,
+            financeiroFaturamentoService,
             cartaoCreditoMapper
     );
 
     private final FaturaService faturaService = new FaturaService(
             faturaRepository,
             pagamentoFaturaRepository,
-            contaRepository,
-            categoriaService,
-            lancamentoRepository,
+            financeiroFaturamentoService,
             faturaMapper,
             pagamentoFaturaMapper
     );
@@ -113,7 +126,7 @@ class LancamentoAtualizarValorTest {
     private final LancamentoService service = new LancamentoService(
             lancamentoRepository,
             contaRepository,
-            faturaRepository,
+            faturamentoConsultaService,
             lancamentoMapper,
             List.of(normalStrategy, creditoStrategy)
     );

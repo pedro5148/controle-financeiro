@@ -8,9 +8,9 @@ import org.mapstruct.Mapping;
 @Mapper(componentModel = "spring")
 public interface PagamentoFaturaMapper {
 
-    @Mapping(target = "faturaId", source = "fatura.id")
-    @Mapping(target = "faturaMesAno", source = "fatura.mesAno")
-    @Mapping(target = "contaId", source = "conta.id")
-    @Mapping(target = "contaNome", source = "conta.nome")
-    PagamentoFaturaResponseDTO toResponseDTO(PagamentoFatura entity);
+    @Mapping(target = "faturaId", source = "entity.fatura.id")
+    @Mapping(target = "faturaMesAno", source = "entity.fatura.mesAno")
+    @Mapping(target = "contaId", source = "entity.contaId")
+    @Mapping(target = "contaNome", source = "contaNome")
+    PagamentoFaturaResponseDTO toResponseDTO(PagamentoFatura entity, String contaNome);
 }

@@ -54,7 +54,7 @@ public class FaturaController {
         return faturaService.reabrirFatura(id);
     }
 
-    @Operation(summary = "Pagar fatura (total, parcial ou adiantamento)", description = "Registra um pagamento na fatura (mesmo que ABERTA ou parcial), debitando o saldo da conta informada (ou da conta padrão do cartão) e liberando o limite imediatamente. Quando o saldo restante zerar, a fatura passa automaticamente para PAGA e efetiva seus lançamentos.")
+    @Operation(summary = "Pagar fatura (total, parcial ou adiantamento)", description = "Registra um pagamento na fatura (mesmo que ABERTA ou parcial), debitando o saldo da conta informada (ou da conta padrão do cartão) e liberando o limite imediatamente. Em faturas FECHADAS, quando o saldo restante zerar, a fatura passa automaticamente para PAGA e efetiva seus lançamentos; faturas ABERTAS permanecem ABERTAS até o fechamento.")
     @PostMapping("/{id}/pagar")
     public FaturaResponseDTO pagar(
             @PathVariable Long id,

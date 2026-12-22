@@ -16,20 +16,12 @@ import meufinanceiro_api.faturamento.mapper.PagamentoFaturaMapper;
 import meufinanceiro_api.faturamento.repository.CorrecaoFaturaRepository;
 import meufinanceiro_api.faturamento.repository.FaturaRepository;
 import meufinanceiro_api.faturamento.repository.PagamentoFaturaRepository;
-import meufinanceiro_api.financeiro.domain.Categoria;
 import meufinanceiro_api.financeiro.domain.Conta;
 import meufinanceiro_api.financeiro.domain.Lancamento;
-import meufinanceiro_api.financeiro.domain.Subcategoria;
 import meufinanceiro_api.financeiro.enums.StatusLancamento;
-import meufinanceiro_api.financeiro.enums.TipoLancamento;
-import meufinanceiro_api.financeiro.enums.TipoRecorrencia;
 import meufinanceiro_api.financeiro.exception.ConflitoNegocioException;
 import meufinanceiro_api.financeiro.exception.RegraNegocioException;
-import meufinanceiro_api.financeiro.mapper.LancamentoMapper;
-import meufinanceiro_api.financeiro.repository.CategoriaRepository;
-import meufinanceiro_api.financeiro.repository.ContaRepository;
-import meufinanceiro_api.financeiro.repository.LancamentoRepository;
-import meufinanceiro_api.financeiro.repository.SubcategoriaRepository;
+import meufinanceiro_api.financeiro.service.FinanceiroFaturamentoService;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,13 +39,9 @@ public class CorrecaoFaturaService {
     private final FaturaRepository faturaRepository;
     private final PagamentoFaturaRepository pagamentoFaturaRepository;
     private final CorrecaoFaturaRepository correcaoFaturaRepository;
-    private final ContaRepository contaRepository;
-    private final CategoriaRepository categoriaRepository;
-    private final SubcategoriaRepository subcategoriaRepository;
-    private final LancamentoRepository lancamentoRepository;
+    private final FinanceiroFaturamentoService financeiroFaturamentoService;
     private final FaturaMapper faturaMapper;
     private final PagamentoFaturaMapper pagamentoFaturaMapper;
-    private final LancamentoMapper lancamentoMapper;
     private final CorrecaoFaturaMapper correcaoFaturaMapper;
 
     @Transactional(readOnly = true)
@@ -107,11 +95,22 @@ public class CorrecaoFaturaService {
         CorrigirFaturaPagaRequestDTO.DespesaEsquecidaDTO despesaDto = dto.despesa();
         BigDecimal valorDespesaValidado = validarENormalizarValorMonetario(
                 despesaDto.valor(), "O valor da despesa");
-        Lancamento lancamentoSalvo = criarDespesaEsquecidaNaFatura(fatura, despesaDto, valorDespesaValidado);
+        Lancamento lancamentoSalvo = financeiroFaturamentoService.criarDespesaEsquecidaNaFatura(
+                fatura.getCartao().getId(),
+                fatura.getId(),
+                fatura.getDataVencimento(),
+                despesaDto.descricao(),
+                valorDespesaValidado,
+                despesaDto.dataLancamento(),
+                despesaDto.categoriaId(),
+                despesaDto.subcategoriaId(),
+                despesaDto.observacoes(),
+                despesaDto.documentoFiscalId()
+        );
 
         // 2. Quando informado, corrigir o pagamento existente (nunca cria pagamentos automaticamente)
         PagamentoFatura pagamentoCorrigido = null;
-        Lancamento lancamentoPagamento = null;
+        Conta contaFinalPagamento = null;
         Long contaAnteriorId = null;
         Long contaNovaId = null;
         LocalDate dataPagamentoAnterior = null;
@@ -127,7 +126,7 @@ public class CorrecaoFaturaService {
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Registro de pagamento não encontrado para esta fatura."));
 
-            contaAnteriorId = pagamento.getConta().getId();
+            contaAnteriorId = pagamento.getContaId();
             dataPagamentoAnterior = pagamento.getDataPagamento();
             valorPagamentoAnterior = valorSeguro(pagamento.getValor());
 
@@ -137,14 +136,14 @@ public class CorrecaoFaturaService {
                     ? validarENormalizarValorMonetario(cpDto.novoValor(), "O novo valor do pagamento")
                     : valorPagamentoAnterior;
 
-            Conta contaFinal = ajustarSaldosContas(
+            contaFinalPagamento = financeiroFaturamentoService.ajustarSaldosContasParaCorrecao(
                     contaAnteriorId,
                     contaNovaId,
                     valorPagamentoAnterior,
                     valorPagamentoNovo
             );
 
-            pagamento.setConta(contaFinal);
+            pagamento.setContaId(contaFinalPagamento.getId());
             pagamento.setValor(valorPagamentoNovo);
             pagamento.setDataPagamento(dataPagamentoNova);
             if (cpDto.observacoes() != null) {
@@ -152,27 +151,22 @@ public class CorrecaoFaturaService {
             }
 
             pagamentoCorrigido = pagamentoFaturaRepository.saveAndFlush(pagamento);
-
-            lancamentoPagamento = lancamentoRepository.findByPagamentoFaturaId(pagamentoCorrigido.getId())
-                    .orElse(null);
-            if (lancamentoPagamento != null) {
-                lancamentoPagamento.setValor(valorPagamentoNovo);
-                lancamentoPagamento.setConta(contaFinal);
-                lancamentoPagamento.setDataLancamento(dataPagamentoNova);
-                lancamentoPagamento.setDataVencimento(dataPagamentoNova);
-                lancamentoPagamento.setDataEfetivacao(dataPagamentoNova);
-                lancamentoPagamento.setObservacoes(pagamentoCorrigido.getObservacoes());
-            }
         }
 
         // 3. Recalcular total da fatura, pagamentos, saldo restante e status
-        BigDecimal novoValorTotal = valorSeguro(lancamentoRepository.somarValorPorFaturaId(fatura.getId()));
+        BigDecimal novoValorTotal = valorSeguro(financeiroFaturamentoService.somarValorLancamentosPorFatura(fatura.getId()));
         BigDecimal novoValorPago = valorSeguro(pagamentoFaturaRepository.somarValorPorFaturaId(fatura.getId()));
         fatura.aplicarRecalculoCorrecao(novoValorTotal, novoValorPago);
 
-        if (lancamentoPagamento != null && pagamentoCorrigido != null) {
-            lancamentoPagamento.setDescricao(montarDescricaoPagamentoFatura(pagamentoCorrigido, fatura));
-            lancamentoRepository.save(lancamentoPagamento);
+        if (pagamentoCorrigido != null && contaFinalPagamento != null) {
+            financeiroFaturamentoService.atualizarLancamentoPagamentoFatura(
+                    pagamentoCorrigido.getId(),
+                    contaFinalPagamento,
+                    valorPagamentoNovo,
+                    dataPagamentoNova,
+                    fatura.montarDescricaoPagamento(pagamentoCorrigido.getValor()),
+                    pagamentoCorrigido.getObservacoes()
+            );
         }
 
         // 4. Recalcular status e data de efetivação dos lançamentos da fatura
@@ -216,8 +210,12 @@ public class CorrecaoFaturaService {
         return new CorrecaoFaturaResponseDTO(
                 correcaoFaturaMapper.toHistoricoResponseDTO(correcaoSalva),
                 faturaMapper.toResponseDTO(faturaSalva),
-                lancamentoMapper.toResponseDTO(lancamentoSalvo),
-                pagamentoCorrigido != null ? pagamentoFaturaMapper.toResponseDTO(pagamentoCorrigido) : null,
+                financeiroFaturamentoService.mapearLancamento(lancamentoSalvo),
+                pagamentoCorrigido != null
+                        ? pagamentoFaturaMapper.toResponseDTO(
+                                pagamentoCorrigido,
+                                contaFinalPagamento != null ? contaFinalPagamento.getNome() : null)
+                        : null,
                 limiteUtilizado,
                 limiteDisponivel
         );
@@ -243,97 +241,6 @@ public class CorrecaoFaturaService {
         return chaveFinal;
     }
 
-    private Lancamento criarDespesaEsquecidaNaFatura(
-            Fatura fatura,
-            CorrigirFaturaPagaRequestDTO.DespesaEsquecidaDTO despesaDto,
-            BigDecimal valorValidado) {
-
-        Categoria categoria = categoriaRepository.findById(despesaDto.categoriaId())
-                .orElseThrow(() -> new EntityNotFoundException("Categoria não encontrada."));
-        if (!categoria.isAtivo()) {
-            throw new RegraNegocioException("Não é possível realizar lançamentos em uma categoria inativa.");
-        }
-
-        Subcategoria subcategoria = null;
-        if (despesaDto.subcategoriaId() != null) {
-            subcategoria = subcategoriaRepository.findById(despesaDto.subcategoriaId())
-                    .orElseThrow(() -> new EntityNotFoundException("Subcategoria não encontrada."));
-            if (!subcategoria.isAtivo()) {
-                throw new RegraNegocioException("Não é possível realizar lançamentos em uma subcategoria inativa.");
-            }
-            if (!subcategoria.getCategoria().getId().equals(categoria.getId())) {
-                throw new RegraNegocioException("A Subcategoria informada não pertence à Categoria selecionada.");
-            }
-        }
-
-        Lancamento lancamento = new Lancamento();
-        lancamento.setTipo(TipoLancamento.DESPESA);
-        lancamento.setDescricao(despesaDto.descricao().trim());
-        lancamento.setValor(valorValidado);
-        lancamento.setConta(null);
-        lancamento.setContaDestino(null);
-        lancamento.setCategoria(categoria);
-        lancamento.setSubcategoria(subcategoria);
-        lancamento.setDataLancamento(despesaDto.dataLancamento());
-        lancamento.setDataVencimento(fatura.getDataVencimento());
-        lancamento.setDataEfetivacao(null);
-        lancamento.setStatus(StatusLancamento.PENDENTE);
-        lancamento.setObservacoes(despesaDto.observacoes());
-        lancamento.setTipoRecorrencia(TipoRecorrencia.NENHUMA);
-        lancamento.setParcelaAtual(1);
-        lancamento.setTotalParcelas(1);
-        lancamento.setGrupoParcelamentoId(null);
-        lancamento.setCartaoCreditoId(fatura.getCartao().getId());
-        lancamento.setFaturaId(fatura.getId());
-        lancamento.setDocumentoFiscalId(despesaDto.documentoFiscalId());
-        lancamento.setPagamentoFaturaId(null);
-
-        return lancamentoRepository.saveAndFlush(lancamento);
-    }
-
-    private Conta ajustarSaldosContas(
-            Long contaAnteriorId,
-            Long contaNovaId,
-            BigDecimal valorAnterior,
-            BigDecimal valorNovo) {
-
-        if (contaAnteriorId.equals(contaNovaId)) {
-            Conta conta = contaRepository.findByIdForUpdate(contaAnteriorId)
-                    .orElseThrow(() -> new EntityNotFoundException("Conta bancária do pagamento não encontrada."));
-
-            BigDecimal diferenca = valorNovo.subtract(valorAnterior);
-            if (diferenca.compareTo(BigDecimal.ZERO) > 0) {
-                conta.debitar(diferenca);
-            } else if (diferenca.compareTo(BigDecimal.ZERO) < 0) {
-                conta.creditar(diferenca.abs());
-            }
-            return contaRepository.save(conta);
-        }
-
-        // Adquire locks em ordem crescente de ID para evitar deadlocks entre transações concorrentes
-        Long primeiroId = Math.min(contaAnteriorId, contaNovaId);
-        Long segundoId = Math.max(contaAnteriorId, contaNovaId);
-
-        Conta primeiraConta = contaRepository.findByIdForUpdate(primeiroId)
-                .orElseThrow(() -> new EntityNotFoundException("Conta bancária não encontrada."));
-        Conta segundaConta = contaRepository.findByIdForUpdate(segundoId)
-                .orElseThrow(() -> new EntityNotFoundException("Conta bancária não encontrada."));
-
-        Conta contaAnterior = contaAnteriorId.equals(primeiroId) ? primeiraConta : segundaConta;
-        Conta contaNova = contaNovaId.equals(primeiroId) ? primeiraConta : segundaConta;
-
-        if (!contaNova.isAtivo()) {
-            throw new RegraNegocioException(
-                    "Não é possível corrigir o pagamento utilizando uma conta inativa.");
-        }
-
-        contaAnterior.creditar(valorAnterior);
-        contaNova.debitar(valorNovo);
-
-        contaRepository.save(contaAnterior);
-        return contaRepository.save(contaNova);
-    }
-
     private void atualizarStatusLancamentosDaFatura(Fatura fatura, Lancamento lancamentoSalvo) {
         StatusLancamento novoStatus;
         LocalDate dataEfetivacao;
@@ -351,29 +258,7 @@ public class CorrecaoFaturaService {
 
         lancamentoSalvo.setStatus(novoStatus);
         lancamentoSalvo.setDataEfetivacao(dataEfetivacao);
-
-        List<Lancamento> lancamentos = lancamentoRepository.findAllByFaturaId(fatura.getId());
-        if (!lancamentos.isEmpty()) {
-            for (Lancamento lancamento : lancamentos) {
-                lancamento.setStatus(novoStatus);
-                lancamento.setDataEfetivacao(dataEfetivacao);
-            }
-            lancamentoRepository.saveAll(lancamentos);
-        } else {
-            lancamentoRepository.save(lancamentoSalvo);
-        }
-    }
-
-    private String montarDescricaoPagamentoFatura(PagamentoFatura pagamento, Fatura fatura) {
-        boolean ehParcial = pagamento.getValor().compareTo(fatura.getValorTotal()) < 0;
-        String prefixo = ehParcial
-                ? (fatura.getSaldoRestante().compareTo(BigDecimal.ZERO) > 0
-                        ? "Pagamento parcial fatura "
-                        : "Pagamento complementar fatura ")
-                : "Pagamento fatura ";
-
-        String descricao = prefixo + fatura.getMesAno() + " - " + fatura.getCartao().getNome();
-        return descricao.length() > 100 ? descricao.substring(0, 100) : descricao;
+        financeiroFaturamentoService.atualizarStatusLancamentosDaFatura(fatura.getId(), novoStatus, dataEfetivacao);
     }
 
     private BigDecimal validarENormalizarValorMonetario(BigDecimal valor, String nomeCampo) {

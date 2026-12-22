@@ -17,13 +17,14 @@ import java.util.Optional;
 @Repository
 public interface PagamentoFaturaRepository extends JpaRepository<PagamentoFatura, Long> {
 
-    @EntityGraph(attributePaths = {"fatura", "conta"})
+    @EntityGraph(attributePaths = {"fatura"})
     List<PagamentoFatura> findAllByFaturaIdOrderByDataPagamentoDescIdDesc(Long faturaId);
 
-    @EntityGraph(attributePaths = {"fatura", "conta"})
+    @EntityGraph(attributePaths = {"fatura"})
     Optional<PagamentoFatura> findByIdAndFaturaId(Long id, Long faturaId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @EntityGraph(attributePaths = {"fatura"})
     @Query("SELECT p FROM PagamentoFatura p WHERE p.id = :id AND p.fatura.id = :faturaId")
     Optional<PagamentoFatura> findByIdAndFaturaIdForUpdate(@Param("id") Long id, @Param("faturaId") Long faturaId);
 
@@ -34,17 +35,16 @@ public interface PagamentoFaturaRepository extends JpaRepository<PagamentoFatura
 
     boolean existsByContaId(Long contaId);
 
-    @Query("SELECT COALESCE(SUM(p.valor), 0) FROM PagamentoFatura p WHERE p.conta.id = :contaId")
+    @Query("SELECT COALESCE(SUM(p.valor), 0) FROM PagamentoFatura p WHERE p.contaId = :contaId")
     BigDecimal somarTotalPagoPorConta(@Param("contaId") Long contaId);
 
     @Query("""
             SELECT COALESCE(SUM(p.valor), 0)
             FROM PagamentoFatura p
-            JOIN p.conta co
             WHERE p.dataPagamento >= :dataCorte
-              AND ((:contaId IS NULL AND co.ativo = true) OR (co.id = :contaId))
+              AND p.contaId IN :contaIds
             """)
-    BigDecimal somarPagamentosAPartirDe(
+    BigDecimal somarPagamentosAPartirDePorContas(
             @Param("dataCorte") LocalDate dataCorte,
-            @Param("contaId") Long contaId);
+            @Param("contaIds") List<Long> contaIds);
 }

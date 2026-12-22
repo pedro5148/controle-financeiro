@@ -25,6 +25,8 @@ import meufinanceiro_api.financeiro.repository.CategoriaRepository;
 import meufinanceiro_api.financeiro.repository.ContaRepository;
 import meufinanceiro_api.financeiro.repository.LancamentoRepository;
 import meufinanceiro_api.financeiro.repository.SubcategoriaRepository;
+import meufinanceiro_api.financeiro.service.CategoriaService;
+import meufinanceiro_api.financeiro.service.FinanceiroFaturamentoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -49,22 +51,28 @@ class CorrecaoFaturaServiceTest {
     private final CategoriaRepository categoriaRepository = mock(CategoriaRepository.class);
     private final SubcategoriaRepository subcategoriaRepository = mock(SubcategoriaRepository.class);
     private final LancamentoRepository lancamentoRepository = mock(LancamentoRepository.class);
+    private final CategoriaService categoriaService = mock(CategoriaService.class);
     private final FaturaMapper faturaMapper = mock(FaturaMapper.class);
     private final PagamentoFaturaMapper pagamentoFaturaMapper = mock(PagamentoFaturaMapper.class);
     private final LancamentoMapper lancamentoMapper = mock(LancamentoMapper.class);
     private final CorrecaoFaturaMapper correcaoFaturaMapper = mock(CorrecaoFaturaMapper.class);
 
-    private final CorrecaoFaturaService service = new CorrecaoFaturaService(
-            faturaRepository,
-            pagamentoFaturaRepository,
-            correcaoFaturaRepository,
+    private final FinanceiroFaturamentoService financeiroFaturamentoService = new FinanceiroFaturamentoService(
             contaRepository,
             categoriaRepository,
             subcategoriaRepository,
             lancamentoRepository,
+            categoriaService,
+            lancamentoMapper
+    );
+
+    private final CorrecaoFaturaService service = new CorrecaoFaturaService(
+            faturaRepository,
+            pagamentoFaturaRepository,
+            correcaoFaturaRepository,
+            financeiroFaturamentoService,
             faturaMapper,
             pagamentoFaturaMapper,
-            lancamentoMapper,
             correcaoFaturaMapper
     );
 
@@ -133,7 +141,7 @@ class CorrecaoFaturaServiceTest {
         pagamentoOriginal = new PagamentoFatura();
         pagamentoOriginal.setId(50L);
         pagamentoOriginal.setFatura(faturaPaga);
-        pagamentoOriginal.setConta(contaOriginal);
+        pagamentoOriginal.setContaId(contaOriginal.getId());
         pagamentoOriginal.setValor(new BigDecimal("831.98"));
         pagamentoOriginal.setDataPagamento(dataPagamentoOriginal);
         pagamentoOriginal.setObservacoes("Pagamento original");
@@ -233,7 +241,7 @@ class CorrecaoFaturaServiceTest {
 
         // Pagamento corrigido preservando conta e data original
         assertEquals(new BigDecimal("851.78"), pagamentoOriginal.getValor());
-        assertEquals(contaOriginal, pagamentoOriginal.getConta());
+        assertEquals(contaOriginal.getId(), pagamentoOriginal.getContaId());
         assertEquals(dataPagamentoOriginal, pagamentoOriginal.getDataPagamento());
 
         // Conta debitada apenas pela diferença (19,80)
@@ -359,7 +367,7 @@ class CorrecaoFaturaServiceTest {
         // Conta original estornada em 831,98; conta alternativa debitada em 851,78
         assertEquals(new BigDecimal("1831.98"), contaOriginal.getSaldoAtual());
         assertEquals(new BigDecimal("1148.22"), contaAlternativa.getSaldoAtual());
-        assertEquals(contaAlternativa, pagamentoOriginal.getConta());
+        assertEquals(contaAlternativa.getId(), pagamentoOriginal.getContaId());
         assertEquals(new BigDecimal("851.78"), pagamentoOriginal.getValor());
         assertEquals(novaDataPagamento, pagamentoOriginal.getDataPagamento());
         assertEquals(novaDataPagamento, compraOriginal.getDataEfetivacao());
@@ -396,7 +404,7 @@ class CorrecaoFaturaServiceTest {
 
         // Valor pago NÃO é aumentado automaticamente; apenas conta e data são corrigidas
         assertEquals(new BigDecimal("831.98"), pagamentoOriginal.getValor());
-        assertEquals(contaAlternativa, pagamentoOriginal.getConta());
+        assertEquals(contaAlternativa.getId(), pagamentoOriginal.getContaId());
         assertEquals(novaDataPagamento, pagamentoOriginal.getDataPagamento());
 
         // Estorna 831,98 da conta original e debita exatamente 831,98 na nova conta

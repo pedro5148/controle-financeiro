@@ -26,6 +26,10 @@ public record CorrigirFaturaPagaRequestDTO(
         @Size(max = 500, message = "O motivo deve ter no máximo 500 caracteres")
         String motivo
 ) {
+    public CorrigirFaturaPagaRequestDTO {
+        chaveIdempotencia = (chaveIdempotencia == null || chaveIdempotencia.isBlank()) ? null : chaveIdempotencia.trim();
+        motivo = (motivo == null || motivo.isBlank()) ? null : motivo.trim();
+    }
 
     public record DespesaEsquecidaDTO(
             @NotBlank(message = "A descrição da despesa é obrigatória")
@@ -50,6 +54,10 @@ public record CorrigirFaturaPagaRequestDTO(
 
             Long documentoFiscalId
     ) {
+        public DespesaEsquecidaDTO {
+            descricao = (descricao != null) ? descricao.trim() : null;
+            observacoes = (observacoes == null || observacoes.isBlank()) ? null : observacoes.trim();
+        }
     }
 
     public record CorrecaoPagamentoDTO(
@@ -67,5 +75,8 @@ public record CorrigirFaturaPagaRequestDTO(
             @Size(max = 500, message = "As observações devem ter no máximo 500 caracteres")
             String observacoes
     ) {
+        public CorrecaoPagamentoDTO {
+            observacoes = (observacoes == null || observacoes.isBlank()) ? null : observacoes.trim();
+        }
     }
 }

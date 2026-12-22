@@ -141,8 +141,9 @@ public class Fatura {
         BigDecimal pagoAtual = (this.valorPago != null) ? this.valorPago : BigDecimal.ZERO;
         this.valorPago = pagoAtual.add(valor);
 
-        // Quando o saldo restante zerar, a fatura passa automaticamente para PAGA
-        if (getSaldoRestante().compareTo(BigDecimal.ZERO) == 0) {
+        // Quando o saldo restante zerar e a fatura já não estiver ABERTA, passa automaticamente para PAGA.
+        // Faturas ABERTAS 100% adiantadas permanecem ABERTAS para receber novas compras do ciclo até o fechamento.
+        if (this.status != StatusFatura.ABERTA && getSaldoRestante().compareTo(BigDecimal.ZERO) == 0) {
             this.status = StatusFatura.PAGA;
         }
     }
@@ -195,5 +196,19 @@ public class Fatura {
         BigDecimal pago = (this.valorPago != null) ? this.valorPago : BigDecimal.ZERO;
         BigDecimal restante = total.subtract(pago);
         return restante.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : restante;
+    }
+
+    public String montarDescricaoPagamento(BigDecimal valorPagamento) {
+        BigDecimal total = (this.valorTotal != null) ? this.valorTotal : BigDecimal.ZERO;
+        boolean ehParcial = valorPagamento.compareTo(total) < 0;
+        String prefixo = ehParcial
+                ? (getSaldoRestante().compareTo(BigDecimal.ZERO) > 0
+                        ? "Pagamento parcial fatura "
+                        : "Pagamento complementar fatura ")
+                : "Pagamento fatura ";
+
+        String nomeCartao = (this.cartao != null && this.cartao.getNome() != null) ? this.cartao.getNome() : "";
+        String descricao = prefixo + this.mesAno + " - " + nomeCartao;
+        return descricao.length() > 100 ? descricao.substring(0, 100) : descricao;
     }
 }

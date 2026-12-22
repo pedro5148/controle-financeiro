@@ -29,8 +29,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class LancamentoCreditoStrategy extends AbstractLancamentoStrategy {
@@ -94,6 +98,11 @@ public class LancamentoCreditoStrategy extends AbstractLancamentoStrategy {
                 || lancamentoExistente.getRecorrenciaId() != null) {
             throw new RegraNegocioException(
                     "Não é permitido converter despesas fixas mensais (recorrentes) para cartão de crédito, pois despesas recorrentes não são suportadas no cartão.");
+        }
+
+        if (dto.contaId() != null) {
+            throw new RegraNegocioException(
+                    "Lançamentos no cartão de crédito não devem informar conta bancária de origem ou destino.");
         }
 
         if (dto.contaDestinoId() != null) {
@@ -355,6 +364,12 @@ public class LancamentoCreditoStrategy extends AbstractLancamentoStrategy {
 
             cartaoCreditoService.validarLimiteDisponivel(cartao, valorTotalCompra);
 
+            List<Fatura> faturasParcelas = faturaService.obterOuCriarFaturasAbertasParaParcelamento(
+                    cartao,
+                    lancamentoBase.getDataLancamento(),
+                    parcelas
+            );
+
             Long grupoId = null;
 
             for (int i = 1; i <= parcelas; i++) {
@@ -368,11 +383,7 @@ public class LancamentoCreditoStrategy extends AbstractLancamentoStrategy {
                 // Mantém a mesma dataLancamento (data da compra original) em todas as parcelas
                 p.setDataLancamento(lancamentoBase.getDataLancamento());
 
-                Fatura faturaParcela = faturaService.obterOuCriarFaturaAbertaParaCompra(
-                        cartao,
-                        lancamentoBase.getDataLancamento(),
-                        i - 1
-                );
+                Fatura faturaParcela = faturasParcelas.get(i - 1);
                 p.setFaturaId(faturaParcela.getId());
                 p.setDataVencimento(faturaParcela.getDataVencimento());
 
@@ -406,9 +417,13 @@ public class LancamentoCreditoStrategy extends AbstractLancamentoStrategy {
 
     @Override
     protected void posProcessar(List<Lancamento> lancamentosSalvos) {
+        Map<Long, BigDecimal> deltasPorFatura = new LinkedHashMap<>();
         for (Lancamento salvo : lancamentosSalvos) {
-            faturaService.adicionarValorNaFatura(salvo.getFaturaId(), salvo.getValor());
+            if (salvo.getFaturaId() != null) {
+                deltasPorFatura.merge(salvo.getFaturaId(), salvo.getValor(), BigDecimal::add);
+            }
         }
+        faturaService.aplicarDeltasNasFaturas(deltasPorFatura);
     }
 
     @Override
@@ -437,12 +452,19 @@ public class LancamentoCreditoStrategy extends AbstractLancamentoStrategy {
             return;
         }
 
+        Set<Long> faturaIds = pendentesDoGrupo.stream()
+                .map(Lancamento::getFaturaId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, Fatura> faturasPorId = faturaService.buscarEntidadesPorIds(faturaIds);
+
         List<Lancamento> parcelasEmFaturaAberta = new ArrayList<>();
+        Map<Long, BigDecimal> deltasEstorno = new LinkedHashMap<>();
         for (Lancamento pendente : pendentesDoGrupo) {
             if (pendente.getFaturaId() != null) {
-                Fatura fatura = faturaService.buscarEntidadePorId(pendente.getFaturaId());
-                if (fatura.isAberta()) {
-                    reverterImpactoFinanceiro(pendente);
+                Fatura fatura = faturasPorId.get(pendente.getFaturaId());
+                if (fatura != null && fatura.isAberta()) {
+                    deltasEstorno.merge(pendente.getFaturaId(), pendente.getValor().negate(), BigDecimal::add);
                     parcelasEmFaturaAberta.add(pendente);
                 }
             }
@@ -452,11 +474,14 @@ public class LancamentoCreditoStrategy extends AbstractLancamentoStrategy {
             return;
         }
 
+        faturaService.aplicarDeltasNasFaturas(deltasEstorno);
+
         CartaoCredito cartao = cartaoCreditoService.obterCartaoAtivo(lancamentoAlvo.getCartaoCreditoId());
         BigDecimal valorTotalAdicional = lancamentoAlvo.getValor()
                 .multiply(BigDecimal.valueOf(parcelasEmFaturaAberta.size()));
         cartaoCreditoService.validarLimiteDisponivel(cartao, valorTotalAdicional);
 
+        Map<Long, BigDecimal> deltasAdicao = new LinkedHashMap<>();
         for (Lancamento pendente : parcelasEmFaturaAberta) {
             boolean mudouCartao = !lancamentoAlvo.getCartaoCreditoId().equals(pendente.getCartaoCreditoId());
 
@@ -481,9 +506,10 @@ public class LancamentoCreditoStrategy extends AbstractLancamentoStrategy {
                 pendente.setDataVencimento(novaFatura.getDataVencimento());
             }
 
-            faturaService.adicionarValorNaFatura(pendente.getFaturaId(), pendente.getValor());
+            deltasAdicao.merge(pendente.getFaturaId(), pendente.getValor(), BigDecimal::add);
         }
 
+        faturaService.aplicarDeltasNasFaturas(deltasAdicao);
         repository.saveAll(parcelasEmFaturaAberta);
         repository.flush();
     }
@@ -496,17 +522,25 @@ public class LancamentoCreditoStrategy extends AbstractLancamentoStrategy {
                 lancamentoAlvo.getId()
         );
         if (!pendentesDoGrupo.isEmpty()) {
+            Set<Long> faturaIds = pendentesDoGrupo.stream()
+                    .map(Lancamento::getFaturaId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            Map<Long, Fatura> faturasPorId = faturaService.buscarEntidadesPorIds(faturaIds);
+
             List<Lancamento> parcelasEmFaturaAberta = new ArrayList<>();
+            Map<Long, BigDecimal> deltasEstorno = new LinkedHashMap<>();
             for (Lancamento pendente : pendentesDoGrupo) {
                 if (pendente.getFaturaId() != null) {
-                    Fatura fatura = faturaService.buscarEntidadePorId(pendente.getFaturaId());
-                    if (fatura.isAberta()) {
-                        reverterImpactoFinanceiro(pendente);
+                    Fatura fatura = faturasPorId.get(pendente.getFaturaId());
+                    if (fatura != null && fatura.isAberta()) {
+                        deltasEstorno.merge(pendente.getFaturaId(), pendente.getValor().negate(), BigDecimal::add);
                         parcelasEmFaturaAberta.add(pendente);
                     }
                 }
             }
             if (!parcelasEmFaturaAberta.isEmpty()) {
+                faturaService.aplicarDeltasNasFaturas(deltasEstorno);
                 repository.deleteAll(parcelasEmFaturaAberta);
             }
         }

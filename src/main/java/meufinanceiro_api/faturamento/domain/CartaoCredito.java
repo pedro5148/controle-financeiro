@@ -93,6 +93,12 @@ public class CartaoCredito {
         this.principal = novoPrincipal;
     }
 
+    public void validarInvariantesEstado() {
+        if (this.principal && !this.ativo) {
+            throw new RegraNegocioException("Não é possível definir um cartão de crédito inativo como principal.");
+        }
+    }
+
     public void atualizarAtivo(boolean novoAtivo) {
         if (!novoAtivo) {
             inativar();
