@@ -13,4 +13,9 @@ fi
 
 echo "Iniciando MeuFinanceiro API..."
 
-exec java -jar /app/app.jar
+exec java \
+    -XX:MaxRAMPercentage=70.0 \
+    -XX:+UseG1GC \
+    ${JAVA_OPTS:-} \
+#    -Dserver.port=8082 \
+    -jar /app/app.jar
