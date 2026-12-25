@@ -24,6 +24,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -45,11 +46,31 @@ public class FaturaService {
 
     @Transactional(readOnly = true)
     public List<FaturaResponseDTO> listar(Long cartaoCreditoId, String mesAno, StatusFatura status) {
-        String mesAnoFiltro = (mesAno != null && !mesAno.isBlank()) ? mesAno.trim() : null;
+        String mesAnoFiltro = null;
+        if (mesAno != null && !mesAno.isBlank()) {
+            mesAnoFiltro = mesAno.trim();
+            try {
+                CartaoCredito.parseMesAno(mesAnoFiltro);
+            } catch (DateTimeParseException ex) {
+                throw new RegraNegocioException(
+                        "O parâmetro 'mesAno' deve estar no formato MM/yyyy (ex: 12/2026).");
+            }
+        }
         return faturaRepository.listarComFiltros(cartaoCreditoId, mesAnoFiltro, status)
                 .stream()
                 .map(faturaMapper::toResponseDTO)
                 .toList();
+    }
+
+    @Transactional
+    public int atualizarFaturasVencidas() {
+        return atualizarFaturasVencidas(LocalDate.now());
+    }
+
+    @Transactional
+    public int atualizarFaturasVencidas(LocalDate dataReferencia) {
+        LocalDate referencia = (dataReferencia != null) ? dataReferencia : LocalDate.now();
+        return faturaRepository.marcarFaturasFechadasVencidas(referencia);
     }
 
     @Transactional(readOnly = true)

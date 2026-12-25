@@ -15,6 +15,7 @@ import meufinanceiro_api.financeiro.domain.Lancamento;
 import meufinanceiro_api.financeiro.enums.CategoriaSistema;
 import meufinanceiro_api.financeiro.enums.StatusLancamento;
 import meufinanceiro_api.financeiro.enums.TipoLancamento;
+import meufinanceiro_api.financeiro.exception.RegraNegocioException;
 import meufinanceiro_api.financeiro.mapper.LancamentoMapper;
 import meufinanceiro_api.financeiro.repository.CategoriaRepository;
 import meufinanceiro_api.financeiro.repository.ContaRepository;
@@ -240,5 +241,39 @@ class FaturaServicePagamentoTest {
         assertEquals("01/2027", faturas.get(0).getMesAno());
         assertEquals("03/2027", faturas.get(1).getMesAno());
         assertEquals("04/2027", faturas.get(2).getMesAno());
+    }
+
+    @Test
+    void listarDeveRejeitarMesAnoForaDoFormatoMmYyyy() {
+        assertThrows(RegraNegocioException.class, () -> faturaService.listar(10L, "2026-12", null));
+        assertThrows(RegraNegocioException.class, () -> faturaService.listar(10L, "13/2026", null));
+        verify(faturaRepository, never()).listarComFiltros(any(), any(), any());
+    }
+
+    @Test
+    void fecharFaturaComVencimentoNoPassadoESaldoPendenteMarcaComoVencidaEPermiteQuitacao() {
+        fatura.setDataVencimento(LocalDate.now().minusDays(3));
+
+        faturaService.fecharFatura(100L);
+        assertEquals(StatusFatura.VENCIDA, fatura.getStatus());
+
+        LocalDate dataPagamento = LocalDate.now();
+        faturaService.pagarFatura(100L, new PagamentoFaturaRequestDTO(
+                new BigDecimal("500.00"), 1L, dataPagamento, "Quitação em atraso"));
+
+        assertEquals(StatusFatura.PAGA, fatura.getStatus());
+        assertEquals(StatusLancamento.EFETIVADO, compra1.getStatus());
+        assertEquals(dataPagamento, compra1.getDataEfetivacao());
+    }
+
+    @Test
+    void atualizarFaturasVencidasDelegaMarcacaoEmLoteParaRepositorio() {
+        LocalDate referencia = LocalDate.of(2026, 12, 22);
+        when(faturaRepository.marcarFaturasFechadasVencidas(referencia)).thenReturn(2);
+
+        int atualizadas = faturaService.atualizarFaturasVencidas(referencia);
+
+        assertEquals(2, atualizadas);
+        verify(faturaRepository).marcarFaturasFechadasVencidas(referencia);
     }
 }

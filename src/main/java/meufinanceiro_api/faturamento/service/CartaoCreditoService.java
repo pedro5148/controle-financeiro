@@ -3,8 +3,10 @@ package meufinanceiro_api.faturamento.service;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import meufinanceiro_api.faturamento.domain.CartaoCredito;
+import meufinanceiro_api.faturamento.domain.Fatura;
 import meufinanceiro_api.faturamento.dto.CartaoCreditoRequestDTO;
 import meufinanceiro_api.faturamento.dto.CartaoCreditoResponseDTO;
+import meufinanceiro_api.faturamento.enums.StatusFatura;
 import meufinanceiro_api.faturamento.mapper.CartaoCreditoMapper;
 import meufinanceiro_api.faturamento.repository.CartaoCreditoRepository;
 import meufinanceiro_api.faturamento.repository.FaturaRepository;
@@ -14,8 +16,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -114,6 +119,8 @@ public class CartaoCreditoService {
         validarContaPadrao(dto.contaPadraoId());
 
         CartaoCredito existente = buscarEntidadePorId(id);
+        Integer diaFechamentoAnterior = existente.getDiaFechamento();
+        Integer diaVencimentoAnterior = existente.getDiaVencimento();
         boolean promoverAPrincipal = Boolean.TRUE.equals(dto.principal()) && !existente.isPrincipal();
 
         if (dto.principal() != null) {
@@ -139,7 +146,29 @@ public class CartaoCreditoService {
         cartaoCreditoMapper.atualizarEntidade(dto, existente);
 
         CartaoCredito salvo = cartaoCreditoRepository.save(existente);
+
+        boolean alterouDatasCiclo = !Objects.equals(diaFechamentoAnterior, salvo.getDiaFechamento())
+                || !Objects.equals(diaVencimentoAnterior, salvo.getDiaVencimento());
+        if (alterouDatasCiclo) {
+            recalcularDatasFaturasAbertas(salvo);
+        }
+
         return montarResponseComLimites(salvo);
+    }
+
+    private void recalcularDatasFaturasAbertas(CartaoCredito cartao) {
+        List<Fatura> faturasAbertas = faturaRepository.findAllByCartaoIdAndStatus(cartao.getId(), StatusFatura.ABERTA);
+        if (faturasAbertas == null || faturasAbertas.isEmpty()) {
+            return;
+        }
+        for (Fatura fatura : faturasAbertas) {
+            YearMonth competencia = CartaoCredito.parseMesAno(fatura.getMesAno());
+            LocalDate novaDataFechamento = cartao.calcularDataFechamento(competencia);
+            LocalDate novaDataVencimento = cartao.calcularDataVencimento(competencia);
+            fatura.atualizarDatasCiclo(novaDataFechamento, novaDataVencimento);
+            financeiroFaturamentoService.atualizarDataVencimentoLancamentosDaFatura(fatura.getId(), novaDataVencimento);
+        }
+        faturaRepository.saveAll(faturasAbertas);
     }
 
     @Transactional

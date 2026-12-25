@@ -141,6 +141,12 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long>, J
 
     List<Lancamento> findAllByFaturaId(Long faturaId);
 
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Lancamento l SET l.dataVencimento = :novaDataVencimento WHERE l.faturaId = :faturaId")
+    int atualizarDataVencimentoPorFaturaId(
+            @Param("faturaId") Long faturaId,
+            @Param("novaDataVencimento") LocalDate novaDataVencimento);
+
     @Query("SELECT COALESCE(SUM(l.valor), 0) FROM Lancamento l WHERE l.faturaId = :faturaId")
     BigDecimal somarValorPorFaturaId(@Param("faturaId") Long faturaId);
 

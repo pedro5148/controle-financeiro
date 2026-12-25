@@ -103,9 +103,30 @@ public class Fatura {
         BigDecimal total = (this.valorTotal != null) ? this.valorTotal : BigDecimal.ZERO;
         if (total.compareTo(BigDecimal.ZERO) > 0 && getSaldoRestante().compareTo(BigDecimal.ZERO) == 0) {
             this.status = StatusFatura.PAGA;
+        } else if (this.dataVencimento != null
+                && this.dataVencimento.isBefore(LocalDate.now())
+                && getSaldoRestante().compareTo(BigDecimal.ZERO) > 0) {
+            this.status = StatusFatura.VENCIDA;
         } else {
             this.status = StatusFatura.FECHADA;
         }
+    }
+
+    public boolean marcarComoVencida(LocalDate dataReferencia) {
+        if (this.status == StatusFatura.FECHADA
+                && this.dataVencimento != null
+                && this.dataVencimento.isBefore(dataReferencia)
+                && getSaldoRestante().compareTo(BigDecimal.ZERO) > 0) {
+            this.status = StatusFatura.VENCIDA;
+            return true;
+        }
+        return false;
+    }
+
+    public void atualizarDatasCiclo(LocalDate novaDataFechamento, LocalDate novaDataVencimento) {
+        validarAbertaParaMovimentacao();
+        this.dataFechamento = novaDataFechamento;
+        this.dataVencimento = novaDataVencimento;
     }
 
     public void reabrir() {
@@ -154,7 +175,9 @@ public class Fatura {
         this.valorPago = novoValorPago.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : novoValorPago;
 
         if (this.status == StatusFatura.PAGA && getSaldoRestante().compareTo(BigDecimal.ZERO) > 0) {
-            this.status = StatusFatura.FECHADA;
+            this.status = (this.dataVencimento != null && this.dataVencimento.isBefore(LocalDate.now()))
+                    ? StatusFatura.VENCIDA
+                    : StatusFatura.FECHADA;
         }
     }
 

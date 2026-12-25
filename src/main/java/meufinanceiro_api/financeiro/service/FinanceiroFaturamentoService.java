@@ -269,6 +269,11 @@ public class FinanceiroFaturamentoService {
         }
     }
 
+    @Transactional
+    public void atualizarDataVencimentoLancamentosDaFatura(Long faturaId, LocalDate novaDataVencimento) {
+        lancamentoRepository.atualizarDataVencimentoPorFaturaId(faturaId, novaDataVencimento);
+    }
+
     public LancamentoResponseDTO mapearLancamento(Lancamento lancamento) {
         return lancamentoMapper.toResponseDTO(lancamento);
     }

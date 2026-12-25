@@ -51,3 +51,4 @@ application-local.yaml
 gcp-env.sh
 composef.yml
 *.sql
+entrypoint.sh

@@ -6,6 +6,7 @@ import meufinanceiro_api.faturamento.enums.StatusFatura;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -28,6 +29,19 @@ public interface FaturaRepository extends JpaRepository<Fatura, Long> {
 
     @EntityGraph(attributePaths = {"cartao"})
     List<Fatura> findAllByIdIn(Iterable<Long> ids);
+
+    List<Fatura> findAllByCartaoIdAndStatus(Long cartaoId, StatusFatura status);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE Fatura f
+            SET f.status = meufinanceiro_api.faturamento.enums.StatusFatura.VENCIDA,
+                f.versao = f.versao + 1
+            WHERE f.status = meufinanceiro_api.faturamento.enums.StatusFatura.FECHADA
+              AND f.dataVencimento < :dataReferencia
+              AND (f.valorTotal - f.valorPago) > 0
+            """)
+    int marcarFaturasFechadasVencidas(@Param("dataReferencia") LocalDate dataReferencia);
 
     @EntityGraph(attributePaths = {"cartao"})
     Optional<Fatura> findByCartaoIdAndMesAno(Long cartaoId, String mesAno);
